@@ -90,7 +90,7 @@
                     </td>
                     <!-- Pending Queue -->
                     <td style="padding: 12px 8px; text-align: center; vertical-align: middle; background: #fafbfc;">
-                        {% if r.cap_view_pending_queue %}
+                        {% if r.role_id == 1 or r.cap_view_pending_queue %}
                             <span title="Can see pending patients queue" style="color: #16a34a; font-size: 14px;">✅</span>
                         {% else %}
                             <span title="Pending patients list hidden" style="color: #94a3b8; font-size: 14px;">❌</span>
@@ -98,7 +98,7 @@
                     </td>
                     <!-- Register -->
                     <td style="padding: 12px 8px; text-align: center; vertical-align: middle; background: #fafbfc;">
-                        {% if r.cap_register_patient %}
+                        {% if r.role_id == 1 or r.cap_register_patient %}
                             <span title="Can register patients" style="color: #16a34a; font-size: 14px;">✅</span>
                         {% else %}
                             <span title="Cannot register patients" style="color: #94a3b8; font-size: 14px;">❌</span>
@@ -106,7 +106,7 @@
                     </td>
                     <!-- Schedule -->
                     <td style="padding: 12px 8px; text-align: center; vertical-align: middle; background: #fafbfc;">
-                        {% if r.cap_schedule_patient %}
+                        {% if r.role_id == 1 or r.cap_schedule_patient %}
                             <span title="Can schedule radiotherapy slots" style="color: #16a34a; font-size: 14px;">✅</span>
                         {% else %}
                             <span title="No scheduling rights" style="color: #94a3b8; font-size: 14px;">❌</span>
@@ -114,7 +114,7 @@
                     </td>
                     <!-- Edit Patient -->
                     <td style="padding: 12px 8px; text-align: center; vertical-align: middle; background: #fafbfc;">
-                        {% if r.cap_edit_patient %}
+                        {% if r.role_id == 1 or r.cap_edit_patient %}
                             <span title="Can edit patient demographics" style="color: #16a34a; font-size: 14px;">✅</span>
                         {% else %}
                             <span title="View only - cannot edit demographics" style="color: #94a3b8; font-size: 14px;">🔒</span>
@@ -122,7 +122,7 @@
                     </td>
                     <!-- Locked Identity -->
                     <td style="padding: 12px 8px; text-align: center; vertical-align: middle; background: #fafbfc;">
-                        {% if r.cap_edit_locked_identity %}
+                        {% if r.role_id == 1 or r.cap_edit_locked_identity %}
                             <span style="background: #fef08a; color: #854d0e; font-size: 10px; font-weight: bold; padding: 2px 6px; border-radius: 4px;">Unlocked</span>
                         {% else %}
                             <span style="color: #94a3b8; font-size: 11px;">🔒 Locked</span>
@@ -130,23 +130,23 @@
                     </td>
                     <!-- Reports -->
                     <td style="padding: 12px 8px; text-align: center; vertical-align: middle;">
-                        {% if r.cap_view_reports %}<span style="color: #16a34a;">✅</span>{% else %}<span style="color: #94a3b8;">❌</span>{% endif %}
+                        {% if r.role_id == 1 or r.cap_view_reports %}<span style="color: #16a34a;">✅</span>{% else %}<span style="color: #94a3b8;">❌</span>{% endif %}
                     </td>
                     <!-- Mappings -->
                     <td style="padding: 12px 8px; text-align: center; vertical-align: middle;">
-                        {% if r.cap_manage_mappings %}<span style="color: #16a34a;">✅</span>{% else %}<span style="color: #94a3b8;">❌</span>{% endif %}
+                        {% if r.role_id == 1 or r.cap_manage_mappings %}<span style="color: #16a34a;">✅</span>{% else %}<span style="color: #94a3b8;">❌</span>{% endif %}
                     </td>
                     <!-- Lookups -->
                     <td style="padding: 12px 8px; text-align: center; vertical-align: middle;">
-                        {% if r.cap_manage_lookups %}<span style="color: #16a34a;">✅</span>{% else %}<span style="color: #94a3b8;">❌</span>{% endif %}
+                        {% if r.role_id == 1 or r.cap_manage_lookups %}<span style="color: #16a34a;">✅</span>{% else %}<span style="color: #94a3b8;">❌</span>{% endif %}
                     </td>
                     <!-- Users Admin -->
                     <td style="padding: 12px 8px; text-align: center; vertical-align: middle;">
-                        {% if r.cap_manage_users %}<span style="color: #16a34a;">✅</span>{% else %}<span style="color: #94a3b8;">❌</span>{% endif %}
+                        {% if r.role_id == 1 or r.cap_manage_users %}<span style="color: #16a34a;">✅</span>{% else %}<span style="color: #94a3b8;">❌</span>{% endif %}
                     </td>
                     <!-- Delete -->
                     <td style="padding: 12px 8px; text-align: center; vertical-align: middle;">
-                        {% if r.cap_delete_records %}
+                        {% if r.role_id == 1 or r.cap_delete_records %}
                             <span style="background: #fee2e2; color: #991b1b; font-size: 10px; font-weight: bold; padding: 2px 6px; border-radius: 4px;">Allowed</span>
                         {% else %}
                             <span style="color: #94a3b8;">❌</span>

@@ -800,12 +800,24 @@ def role_edit_view(request, role_id=None):
         cap_export_data = (request.POST.get('cap_export_data') == '1')
         cap_view_reports = (request.POST.get('cap_view_reports') == '1')
 
-        # Admin safety lock
+        # Admin safety lock - System Administrator (Super Role) always retains full access to all capabilities
         if not is_new and (role.role_id == 1 or role.role_name.lower() == 'admin'):
             is_active = True
             cap_login = True
-            cap_manage_roles = True
+            cap_view_patients = True
+            cap_view_pending_queue = True
+            cap_register_patient = True
+            cap_schedule_patient = True
+            cap_edit_patient = True
+            cap_edit_locked_identity = True
+            cap_manual_schedule = True
+            cap_manage_mappings = True
+            cap_manage_lookups = True
             cap_manage_users = True
+            cap_manage_roles = True
+            cap_delete_records = True
+            cap_export_data = True
+            cap_view_reports = True
 
         if is_new:
             new_id = (Role.objects.aggregate(Max('role_id'))['role_id__max'] or 0) + 1

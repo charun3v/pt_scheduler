@@ -2695,6 +2695,19 @@ def run_tests():
     assert admin_role.cap_login is True
     assert admin_role.cap_manage_roles is True
     assert admin_role.cap_manage_users is True
+    assert admin_role.cap_register_patient is True, "Admin must retain full registration capabilities"
+    assert admin_role.cap_schedule_patient is True, "Admin must retain full scheduling capabilities"
+    assert admin_role.cap_delete_records is True, "Admin must retain full deletion capabilities"
+    assert admin_role.cap_manage_lookups is True, "Admin must retain full lookup management capabilities"
+    assert admin_role.cap_view_reports is True, "Admin must retain full reporting capabilities"
+    assert admin_role.cap_view_pending_queue is True, "Admin must retain pending queue capabilities"
+    assert admin_role.cap_edit_locked_identity is True, "Admin must retain locked identity editing capabilities"
+
+    # Verify role dashboard table renders Admin with full access
+    resp_role_dash = c.get('/roles/')
+    assert resp_role_dash.status_code == 200
+    role_dash_html = resp_role_dash.content.decode('utf-8')
+    assert "Super Role" in role_dash_html
 
     # Clean up test role
     auditor_role.delete()
