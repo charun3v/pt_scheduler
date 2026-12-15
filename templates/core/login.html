@@ -24,14 +24,9 @@
 
                 <div style="margin-bottom: 14px;">
                     <label style="display: block; font-weight: 600; margin-bottom: 4px; font-size: 12px;">User Name:</label>
-                    <input type="text" name="username" list="user_suggestions" required autofocus
-                           placeholder="Type or select username"
+                    <input type="text" name="username" required autofocus autocomplete="username"
+                           placeholder="Enter username"
                            style="width: 100%; padding: 8px 10px; border: 1px solid #707070; border-radius: 3px; font-size: 13px;">
-                    <datalist id="user_suggestions">
-                        {% for u in user_list %}
-                            <option value="{{ u.username }}">{{ u.first_name|default:u.username }} ({{ u.profile.role.role_name|default:'User' }})</option>
-                        {% endfor %}
-                    </datalist>
                 </div>
 
                 <div style="margin-bottom: 20px;">

@@ -75,3 +75,11 @@ Migrated from MS Access (`EBRT scheduler - FE.accdb` and `EBRT scheduler - BE.ac
 2. The browser will open automatically at:
    `http://127.0.0.1:8000/`
 3. Log in with `admin` / your password or your clinical account.
+
+### Fresh Database Setup (Seeding Reference Lookups & Roles)
+If setting up on a fresh machine without `db.sqlite3`:
+```bash
+python manage.py migrate
+python manage.py seed_reference_data
+```
+This loads all 7 RBAC roles (with capability flags), all 15 reference lookup tables (Machines, Machine Types, Shifts, Techniques, Special Techniques, Sites, Consultants, Simulated For, Intents, Emergency Reasons, Clinical Units, Designations, Brachy Applicators, Brachy Anaesthesia, Completion Statuses), Machine Mappings, Lookup Defaults, Field Validation rules, and Print Template Settings from `apps/core/fixtures/reference_lookups_and_roles.json`.

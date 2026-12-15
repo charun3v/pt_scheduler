@@ -35,7 +35,11 @@ def login_view(request):
         uname = request.POST.get('username', '').strip()
         pword = request.POST.get('password', '').strip()
 
-        user = authenticate(request, username=uname, password=pword)
+        # Case-insensitive lookup to support 'Admin', 'admin', 'N3v', etc.
+        user_match = User.objects.filter(username__iexact=uname).first()
+        lookup_username = user_match.username if user_match else uname
+
+        user = authenticate(request, username=lookup_username, password=pword)
         if user is not None:
             if not user.is_active:
                 profile = getattr(user, 'profile', None)
@@ -43,7 +47,7 @@ def login_view(request):
                     messages.warning(request, "Your account is awaiting Admin approval. Please wait for Admin approval before logging in.")
                 else:
                     messages.error(request, "Your account is deactivated. Please contact an Administrator.")
-                return render(request, 'core/login.html', {'user_list': User.objects.filter(is_active=True).order_by('username')})
+                return render(request, 'core/login.html')
 
             login(request, user)
             profile = getattr(user, 'profile', None)
@@ -66,16 +70,14 @@ def login_view(request):
                 profile = getattr(existing_user, 'profile', None)
                 if profile and not profile.is_approved:
                     messages.warning(request, "Your account is awaiting Admin approval. Please wait for Admin approval before logging in.")
-                    return render(request, 'core/login.html', {'user_list': User.objects.filter(is_active=True).order_by('username')})
+                    return render(request, 'core/login.html')
                 elif not existing_user.is_active:
                     messages.error(request, "Your account is deactivated. Please contact an Administrator.")
-                    return render(request, 'core/login.html', {'user_list': User.objects.filter(is_active=True).order_by('username')})
+                    return render(request, 'core/login.html')
 
             messages.error(request, "Wrong Username or Password! Please verify your credentials.")
 
-    # Get user list for convenient dropdown selection similar to MS Access Login
-    users = User.objects.filter(is_active=True).order_by('username')
-    return render(request, 'core/login.html', {'user_list': users})
+    return render(request, 'core/login.html')
 
 
 def register_account_view(request):

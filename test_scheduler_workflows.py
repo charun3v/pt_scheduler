@@ -1431,14 +1431,19 @@ def run_tests():
     assert 'spreadsheetml' in resp_sim_xlsx['Content-Type']
 
     # 5. Emergency / Vacant Slot Filling Workflow
+    sim_21 = date.today() - timedelta(days=5)
+    start_21 = date.today() + timedelta(days=10)
+    em_21 = date.today() + timedelta(days=4)
+    win_start_21 = (sim_21 - timedelta(days=2)).strftime('%Y-%m-%d')
+    win_end_21 = (start_21 + timedelta(days=2)).strftime('%Y-%m-%d')
     sched21 = TreatmentSchedule.objects.create(
         patient=test_pt21,
         machine=mach_test,
         shift=shift_test,
         technique=tech_imrt,
         special_technique=spec_none,
-        date_of_sim=date(2026, 11, 10),
-        date_of_start=date(2026, 11, 28),
+        date_of_sim=sim_21,
+        date_of_start=start_21,
         dose_planned=Decimal('20.00'),
         no_of_fractions=5,
         status='Scheduled'
@@ -1458,13 +1463,13 @@ def run_tests():
     assert "Pain" in em_form_html
     assert "SVCO" in em_form_html
     assert "Others" in em_form_html
-    assert ("28-Nov-2026" in em_form_html or "2026-11-28" in em_form_html), "Current scheduled date must be prepopulated"
+    assert (start_21.strftime('%d-%b-%Y') in em_form_html or start_21.strftime('%Y-%m-%d') in em_form_html), "Current scheduled date must be prepopulated"
 
     # Submit Emergency Slot
     resp_approve_em = c.post(f'/scheduler/course/{sched21.id}/emergency-slot/', {
         'slot_category': 'Emergency',
         'emergency_reason': 'Spinal cord compression',
-        'intended_start_date': '2026-11-24',
+        'intended_start_date': em_21.strftime('%Y-%m-%d'),
         'notes': 'Severe metastatic epidural compression, urgent decompression RT'
     }, follow=True)
     assert resp_approve_em.status_code == 200
@@ -1477,7 +1482,7 @@ def run_tests():
     assert sched21.slot_category == 'Emergency'
     assert sched21.emergency_reason == 'Spinal cord compression'
     assert sched21.date_of_start is None, "date_of_start must be cleared to remove patient from normal schedule list"
-    assert sched21.original_scheduled_date == date(2026, 11, 28)
+    assert sched21.original_scheduled_date == start_21
     assert sched21.status == 'Emergency'
 
     # Verify AuditLog
@@ -1486,11 +1491,11 @@ def run_tests():
     assert "Spinal cord compression" in em_audit.details
 
     # Verify patient is EXCLUDED from normal machine daily starts report
-    resp_mach_daily = c.get('/reports/machines/?start_date=2026-11-01&end_date=2026-11-30')
+    resp_mach_daily = c.get(f'/reports/machines/?start_date={win_start_21}&end_date={win_end_21}')
     assert test_pt21.mr_no not in [s.patient.mr_no for s in resp_mach_daily.context['schedules']], "Emergency patient must not appear in normal machine daily starts list"
 
     # Verify patient is EXCLUDED from normal manual schedule worksheet
-    resp_manual_grid = c.get('/reports/manual-grid/?start_date=2026-11-01&end_date=2026-11-30')
+    resp_manual_grid = c.get(f'/reports/manual-grid/?start_date={win_start_21}&end_date={win_end_21}')
     assert test_pt21.mr_no not in [s.patient.mr_no for s in resp_manual_grid.context['schedules']], "Emergency patient must not appear in normal manual schedule worksheet"
 
     # Verify patient is INCLUDED in Emergency Slots Report
@@ -1510,14 +1515,14 @@ def run_tests():
     assert resp_revert_em.status_code == 200
     sched21.refresh_from_db()
     assert sched21.is_emergency_slot is False, "is_emergency_slot must be cleared"
-    assert sched21.date_of_start == date(2026, 11, 28), "Original scheduled date must be restored"
+    assert sched21.date_of_start == start_21, "Original scheduled date must be restored"
     assert sched21.status == 'Scheduled'
 
     revert_em_audit = AuditLog.objects.filter(mr_no=str(test_pt21.mr_no), action='EMERGENCY_SLOT_REVERTED').first()
     assert revert_em_audit is not None, "EMERGENCY_SLOT_REVERTED audit log must be recorded"
 
     # Patient reappears in normal schedule list
-    resp_mach_daily_restored = c.get('/reports/machines/?start_date=2026-11-01&end_date=2026-11-30')
+    resp_mach_daily_restored = c.get(f'/reports/machines/?start_date={win_start_21}&end_date={win_end_21}')
     assert test_pt21.mr_no in [s.patient.mr_no for s in resp_mach_daily_restored.context['schedules']], "Restored course must reappear in normal schedule list"
 
     # Cleanup
@@ -2854,7 +2859,13 @@ def run_tests():
     c.force_login(res_user)
 
     # Attempt to schedule 5 appointments directly as Resident -> Blocked (400 or 403)
-    five_dates = ['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-27', '2026-11-30']
+    d32_1 = date.today() + timedelta(days=2)
+    d32_2 = date.today() + timedelta(days=3)
+    d32_3 = date.today() + timedelta(days=4)
+    d32_4 = date.today() + timedelta(days=5)
+    d32_5 = date.today() + timedelta(days=6)
+    d32_6 = date.today() + timedelta(days=7)
+    five_dates = [d32_1.strftime('%Y-%m-%d'), d32_2.strftime('%Y-%m-%d'), d32_3.strftime('%Y-%m-%d'), d32_4.strftime('%Y-%m-%d'), d32_5.strftime('%Y-%m-%d')]
     resp_blocked = c.post(
         f'/scheduler/patient/{brachy_pt.id}/brachytherapy/',
         json.dumps({
@@ -2872,7 +2883,7 @@ def run_tests():
     assert 'Maximum of four brachytherapy appointments permitted' in blocked_json['error']
 
     # Resident schedules 3 dates -> Allowed!
-    three_dates_unordered = ['2026-11-27', '2026-11-23', '2026-11-25']
+    three_dates_unordered = [d32_4.strftime('%Y-%m-%d'), d32_1.strftime('%Y-%m-%d'), d32_3.strftime('%Y-%m-%d')]
     resp_allowed = c.post(
         f'/scheduler/patient/{brachy_pt.id}/brachytherapy/',
         json.dumps({
@@ -2891,20 +2902,20 @@ def run_tests():
     appts_created = list(BrachytherapyAppointment.objects.filter(patient=brachy_pt).order_by('fraction_number'))
     assert len(appts_created) == 3
     assert appts_created[0].fraction_number == 1
-    assert appts_created[0].appointment_date == date(2026, 11, 23)
+    assert appts_created[0].appointment_date == d32_1
     assert appts_created[1].fraction_number == 2
-    assert appts_created[1].appointment_date == date(2026, 11, 25)
+    assert appts_created[1].appointment_date == d32_3
     assert appts_created[2].fraction_number == 3
-    assert appts_created[2].appointment_date == date(2026, 11, 27)
+    assert appts_created[2].appointment_date == d32_4
 
     # Verify TreatmentSchedule course
     brachy_sched = TreatmentSchedule.objects.get(patient=brachy_pt, treatment_type='Brachytherapy')
-    assert brachy_sched.date_of_start == date(2026, 11, 23)
-    assert brachy_sched.date_of_end == date(2026, 11, 27)
+    assert brachy_sched.date_of_start == d32_1
+    assert brachy_sched.date_of_end == d32_4
     assert brachy_sched.no_of_fractions == 3
 
     # Resident attempts to add 2 more dates (3 existing + 2 = 5 total) without authorization -> Blocked
-    two_dates = ['2026-11-29', '2026-11-30']
+    two_dates = [d32_5.strftime('%Y-%m-%d'), d32_6.strftime('%Y-%m-%d')]
     resp_blocked_more = c.post(
         f'/scheduler/patient/{brachy_pt.id}/brachytherapy/',
         json.dumps({
@@ -2944,7 +2955,7 @@ def run_tests():
     resp_dup = c.post(
         f'/scheduler/patient/{brachy_pt.id}/brachytherapy/',
         json.dumps({
-            'selected_dates': ['2026-11-23'],  # already scheduled!
+            'selected_dates': [d32_1.strftime('%Y-%m-%d')],  # already scheduled!
             'applicator_id': app_ic.id,
             'anesthesia_id': ana_spinal.id,
             'site_of_treatment': 'Cervix',
@@ -2956,12 +2967,12 @@ def run_tests():
 
     # 5. Visual Monthly Calendar API & Standalone Calendar View
     c.force_login(admin_user)
-    resp_cal_api = c.get('/scheduler/brachytherapy/api/month/?year=2026&month=11')
+    resp_cal_api = c.get(f'/scheduler/brachytherapy/api/month/?year={d32_1.year}&month={d32_1.month}')
     assert resp_cal_api.status_code == 200
     cal_json = resp_cal_api.json()
     assert cal_json['success'] is True
-    assert cal_json['calendar']['year'] == 2026
-    assert cal_json['calendar']['month'] == 11
+    assert cal_json['calendar']['year'] == d32_1.year
+    assert cal_json['calendar']['month'] == d32_1.month
     # Check that Lakshmi is in the appointments
     found_in_cal = False
     for week in cal_json['calendar']['weeks']:
@@ -2974,7 +2985,7 @@ def run_tests():
     assert found_in_cal, "Scheduled patient appointments must appear in monthly calendar data"
 
     # Standalone calendar view
-    resp_stand = c.get('/scheduler/brachytherapy/calendar/')
+    resp_stand = c.get(f'/scheduler/brachytherapy/calendar/?year={d32_1.year}&month={d32_1.month}')
     assert resp_stand.status_code == 200
     stand_html = resp_stand.content.decode('utf-8')
     assert 'Departmental Brachytherapy Schedule Planner' in stand_html
@@ -6301,6 +6312,45 @@ def run_tests():
     pt_sched.delete()
     pt_unsched.delete()
     print("✓ Test 61 Passed: Non Scheduled Teletherapy Patients heading, active scheduled patient exclusion, and teletherapy queue verification successful.")
+
+    # 62. Test Login Page Without Username Dropdown & Reference Lookup/Role Fixture Integrity
+    print("\n--- Test 62: Login Page No Username Dropdown & Reference Lookup/Role Fixture ---")
+    from pathlib import Path
+    c_anon = Client()
+    resp_login = c_anon.get('/login/')
+    assert resp_login.status_code == 200
+    login_html = resp_login.content.decode('utf-8')
+    assert 'user_suggestions' not in login_html, "Login page must not include username datalist/dropdown"
+    assert '<datalist' not in login_html, "Login page must not contain <datalist>"
+    assert 'list="user_suggestions"' not in login_html
+    assert 'user_list' not in resp_login.context, "login_view must not expose user_list context"
+
+    # Verify case-insensitive username login works
+    temp_login_user = User.objects.create_user(username='TestCaseUser62', password='pass62_test', is_active=True)
+    UserProfile.objects.create(user=temp_login_user, role=res_role, is_approved=True)
+    resp_ci_login = c_anon.post('/login/', {'username': 'testcaseuser62', 'password': 'pass62_test'})
+    assert resp_ci_login.status_code == 302, "Case-insensitive username login must succeed"
+    temp_login_user.delete()
+
+    # Verify reference lookups and roles fixture
+    fixture_path = Path('apps/core/fixtures/reference_lookups_and_roles.json')
+    assert fixture_path.exists(), "Reference lookup & roles fixture JSON must exist in repo"
+    fixture_data = json.loads(fixture_path.read_text(encoding='utf-8'))
+    fixture_models = {item['model'] for item in fixture_data}
+    expected_models = {
+        'core.role', 'core.consultant', 'core.designation',
+        'core.printtemplateconfig', 'core.fieldvalidationconfig', 'core.lookupdefault',
+        'patients.clinicalunit', 'scheduler.machinetype', 'scheduler.machine',
+        'scheduler.shift', 'scheduler.technique', 'scheduler.specialtechnique',
+        'scheduler.treatmentsite', 'scheduler.simulatedfor', 'scheduler.treatmentintent',
+        'scheduler.emergencyreason', 'scheduler.brachyapplicator', 'scheduler.brachyanesthesia',
+        'scheduler.treatmentcompletionstatus', 'scheduler.machinemapping',
+    }
+    assert expected_models.issubset(fixture_models), f"Missing models in fixture: {expected_models - fixture_models}"
+    assert 'patients.patient' not in fixture_models and 'auth.user' not in fixture_models, "Fixture must not contain PHI or user credentials"
+    role_names_in_fixture = {item['fields']['role_name'] for item in fixture_data if item['model'] == 'core.role'}
+    assert {'Admin', 'SubAdmin', 'Consultant', 'Resident', 'Front Desk', 'Physics', 'Nursing'}.issubset(role_names_in_fixture)
+    print("✓ Test 62 Passed: Login username dropdown removed, case-insensitive login verified, and reference lookup & role fixture validated.")
 
     print("\n==================================================")
     print("ALL RADIOTHERAPY SCHEDULER TESTS PASSED (100% GREEN)!")

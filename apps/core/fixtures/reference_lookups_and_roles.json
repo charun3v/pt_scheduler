@@ -1,0 +1,1701 @@
+[
+{
+  "model": "core.role",
+  "pk": 1,
+  "fields": {
+    "role_name": "Admin",
+    "role_description": "System Administrator",
+    "display_order": 1,
+    "is_active": true,
+    "cap_login": true,
+    "cap_view_patients": true,
+    "cap_view_pending_queue": true,
+    "cap_register_patient": true,
+    "cap_schedule_patient": true,
+    "cap_edit_patient": true,
+    "cap_edit_locked_identity": true,
+    "cap_manual_schedule": true,
+    "cap_manage_mappings": true,
+    "cap_manage_lookups": true,
+    "cap_manage_users": true,
+    "cap_manage_roles": true,
+    "cap_delete_records": true,
+    "cap_export_data": true,
+    "cap_view_reports": true
+  }
+},
+{
+  "model": "core.role",
+  "pk": 2,
+  "fields": {
+    "role_name": "SubAdmin",
+    "role_description": "Sub Administrator - Administrative Control",
+    "display_order": 2,
+    "is_active": true,
+    "cap_login": true,
+    "cap_view_patients": true,
+    "cap_view_pending_queue": true,
+    "cap_register_patient": true,
+    "cap_schedule_patient": true,
+    "cap_edit_patient": true,
+    "cap_edit_locked_identity": true,
+    "cap_manual_schedule": true,
+    "cap_manage_mappings": true,
+    "cap_manage_lookups": false,
+    "cap_manage_users": true,
+    "cap_manage_roles": false,
+    "cap_delete_records": false,
+    "cap_export_data": true,
+    "cap_view_reports": true
+  }
+},
+{
+  "model": "core.role",
+  "pk": 3,
+  "fields": {
+    "role_name": "Consultant",
+    "role_description": "Senior Radiation Oncologist",
+    "display_order": 3,
+    "is_active": true,
+    "cap_login": true,
+    "cap_view_patients": true,
+    "cap_view_pending_queue": true,
+    "cap_register_patient": true,
+    "cap_schedule_patient": true,
+    "cap_edit_patient": true,
+    "cap_edit_locked_identity": false,
+    "cap_manual_schedule": false,
+    "cap_manage_mappings": false,
+    "cap_manage_lookups": false,
+    "cap_manage_users": false,
+    "cap_manage_roles": false,
+    "cap_delete_records": false,
+    "cap_export_data": true,
+    "cap_view_reports": true
+  }
+},
+{
+  "model": "core.role",
+  "pk": 4,
+  "fields": {
+    "role_name": "Resident",
+    "role_description": "Junior Resident Doctor",
+    "display_order": 4,
+    "is_active": true,
+    "cap_login": true,
+    "cap_view_patients": true,
+    "cap_view_pending_queue": true,
+    "cap_register_patient": true,
+    "cap_schedule_patient": true,
+    "cap_edit_patient": true,
+    "cap_edit_locked_identity": false,
+    "cap_manual_schedule": false,
+    "cap_manage_mappings": false,
+    "cap_manage_lookups": false,
+    "cap_manage_users": false,
+    "cap_manage_roles": false,
+    "cap_delete_records": false,
+    "cap_export_data": true,
+    "cap_view_reports": true
+  }
+},
+{
+  "model": "core.role",
+  "pk": 5,
+  "fields": {
+    "role_name": "Front Desk",
+    "role_description": "Front office patient registration and queue tracking",
+    "display_order": 5,
+    "is_active": true,
+    "cap_login": true,
+    "cap_view_patients": true,
+    "cap_view_pending_queue": false,
+    "cap_register_patient": true,
+    "cap_schedule_patient": false,
+    "cap_edit_patient": false,
+    "cap_edit_locked_identity": false,
+    "cap_manual_schedule": false,
+    "cap_manage_mappings": false,
+    "cap_manage_lookups": false,
+    "cap_manage_users": false,
+    "cap_manage_roles": false,
+    "cap_delete_records": false,
+    "cap_export_data": false,
+    "cap_view_reports": true
+  }
+},
+{
+  "model": "core.role",
+  "pk": 6,
+  "fields": {
+    "role_name": "Physics",
+    "role_description": "Medical Physics Department Staff",
+    "display_order": 6,
+    "is_active": true,
+    "cap_login": true,
+    "cap_view_patients": true,
+    "cap_view_pending_queue": true,
+    "cap_register_patient": true,
+    "cap_schedule_patient": false,
+    "cap_edit_patient": false,
+    "cap_edit_locked_identity": false,
+    "cap_manual_schedule": false,
+    "cap_manage_mappings": false,
+    "cap_manage_lookups": false,
+    "cap_manage_users": false,
+    "cap_manage_roles": false,
+    "cap_delete_records": false,
+    "cap_export_data": true,
+    "cap_view_reports": true
+  }
+},
+{
+  "model": "core.role",
+  "pk": 7,
+  "fields": {
+    "role_name": "Nursing",
+    "role_description": "Clinical Nursing Staff",
+    "display_order": 7,
+    "is_active": true,
+    "cap_login": true,
+    "cap_view_patients": true,
+    "cap_view_pending_queue": false,
+    "cap_register_patient": true,
+    "cap_schedule_patient": false,
+    "cap_edit_patient": false,
+    "cap_edit_locked_identity": false,
+    "cap_manual_schedule": false,
+    "cap_manage_mappings": false,
+    "cap_manage_lookups": false,
+    "cap_manage_users": false,
+    "cap_manage_roles": false,
+    "cap_delete_records": false,
+    "cap_export_data": true,
+    "cap_view_reports": true
+  }
+},
+{
+  "model": "core.consultant",
+  "pk": 1,
+  "fields": {
+    "name": "Dr. Bindhu Joseph",
+    "display_order": 1,
+    "is_active": true
+  }
+},
+{
+  "model": "core.consultant",
+  "pk": 2,
+  "fields": {
+    "name": "Dr. Aradhana",
+    "display_order": 2,
+    "is_active": true
+  }
+},
+{
+  "model": "core.consultant",
+  "pk": 3,
+  "fields": {
+    "name": "Dr. Ashalatha",
+    "display_order": 3,
+    "is_active": true
+  }
+},
+{
+  "model": "core.consultant",
+  "pk": 4,
+  "fields": {
+    "name": "Dr. Govardhan",
+    "display_order": 4,
+    "is_active": true
+  }
+},
+{
+  "model": "core.consultant",
+  "pk": 5,
+  "fields": {
+    "name": "Dr. Khaleel",
+    "display_order": 5,
+    "is_active": true
+  }
+},
+{
+  "model": "core.consultant",
+  "pk": 6,
+  "fields": {
+    "name": "Dr. Lokesh",
+    "display_order": 6,
+    "is_active": true
+  }
+},
+{
+  "model": "core.consultant",
+  "pk": 7,
+  "fields": {
+    "name": "Dr. Manjula",
+    "display_order": 7,
+    "is_active": true
+  }
+},
+{
+  "model": "core.consultant",
+  "pk": 8,
+  "fields": {
+    "name": "Dr. Nanda",
+    "display_order": 8,
+    "is_active": true
+  }
+},
+{
+  "model": "core.consultant",
+  "pk": 9,
+  "fields": {
+    "name": "Dr. Naveen",
+    "display_order": 9,
+    "is_active": true
+  }
+},
+{
+  "model": "core.consultant",
+  "pk": 10,
+  "fields": {
+    "name": "Dr. Nikhila",
+    "display_order": 10,
+    "is_active": true
+  }
+},
+{
+  "model": "core.consultant",
+  "pk": 11,
+  "fields": {
+    "name": "Dr. Nithin",
+    "display_order": 11,
+    "is_active": true
+  }
+},
+{
+  "model": "core.consultant",
+  "pk": 12,
+  "fields": {
+    "name": "Dr. Pawar",
+    "display_order": 12,
+    "is_active": true
+  }
+},
+{
+  "model": "core.consultant",
+  "pk": 13,
+  "fields": {
+    "name": "Dr. Sanjeeth",
+    "display_order": 13,
+    "is_active": true
+  }
+},
+{
+  "model": "core.consultant",
+  "pk": 14,
+  "fields": {
+    "name": "Dr. Shamsunder",
+    "display_order": 14,
+    "is_active": true
+  }
+},
+{
+  "model": "core.consultant",
+  "pk": 15,
+  "fields": {
+    "name": "Dr. Siddanna",
+    "display_order": 15,
+    "is_active": true
+  }
+},
+{
+  "model": "core.consultant",
+  "pk": 16,
+  "fields": {
+    "name": "Dr. Sridhar",
+    "display_order": 16,
+    "is_active": true
+  }
+},
+{
+  "model": "core.consultant",
+  "pk": 17,
+  "fields": {
+    "name": "Dr. Sunil",
+    "display_order": 17,
+    "is_active": true
+  }
+},
+{
+  "model": "core.consultant",
+  "pk": 18,
+  "fields": {
+    "name": "Dr. Tanvir",
+    "display_order": 18,
+    "is_active": true
+  }
+},
+{
+  "model": "core.consultant",
+  "pk": 19,
+  "fields": {
+    "name": "Dr. Thejaswini",
+    "display_order": 19,
+    "is_active": true
+  }
+},
+{
+  "model": "core.consultant",
+  "pk": 20,
+  "fields": {
+    "name": "Dr. Uday",
+    "display_order": 20,
+    "is_active": true
+  }
+},
+{
+  "model": "core.consultant",
+  "pk": 21,
+  "fields": {
+    "name": "Dr. Vinay",
+    "display_order": 21,
+    "is_active": true
+  }
+},
+{
+  "model": "core.consultant",
+  "pk": 22,
+  "fields": {
+    "name": "Dr. Rashmi",
+    "display_order": 22,
+    "is_active": true
+  }
+},
+{
+  "model": "core.consultant",
+  "pk": 23,
+  "fields": {
+    "name": "Dr. Ajay",
+    "display_order": 23,
+    "is_active": true
+  }
+},
+{
+  "model": "core.consultant",
+  "pk": 24,
+  "fields": {
+    "name": "Dr. Bindu V",
+    "display_order": 24,
+    "is_active": true
+  }
+},
+{
+  "model": "core.designation",
+  "pk": 1,
+  "fields": {
+    "name": "Professor and Head of the Department",
+    "display_order": 1,
+    "is_active": true
+  }
+},
+{
+  "model": "core.designation",
+  "pk": 2,
+  "fields": {
+    "name": "Professor and I/C Head of the Department",
+    "display_order": 2,
+    "is_active": true
+  }
+},
+{
+  "model": "core.designation",
+  "pk": 3,
+  "fields": {
+    "name": "Associate Professor",
+    "display_order": 7,
+    "is_active": true
+  }
+},
+{
+  "model": "core.designation",
+  "pk": 4,
+  "fields": {
+    "name": "Assistant Professor",
+    "display_order": 8,
+    "is_active": true
+  }
+},
+{
+  "model": "core.designation",
+  "pk": 5,
+  "fields": {
+    "name": "Consultant Radiation Oncologist",
+    "display_order": 9,
+    "is_active": true
+  }
+},
+{
+  "model": "core.designation",
+  "pk": 6,
+  "fields": {
+    "name": "Senior Resident",
+    "display_order": 10,
+    "is_active": true
+  }
+},
+{
+  "model": "core.designation",
+  "pk": 7,
+  "fields": {
+    "name": "Chief Radiotherapy Technologist (RTT)",
+    "display_order": 11,
+    "is_active": true
+  }
+},
+{
+  "model": "core.designation",
+  "pk": 24,
+  "fields": {
+    "name": "Professor and Head of the Unit I",
+    "display_order": 3,
+    "is_active": true
+  }
+},
+{
+  "model": "core.designation",
+  "pk": 25,
+  "fields": {
+    "name": "Professor and Head of the Unit II",
+    "display_order": 4,
+    "is_active": true
+  }
+},
+{
+  "model": "core.designation",
+  "pk": 26,
+  "fields": {
+    "name": "Professor and Head of the Unit III",
+    "display_order": 5,
+    "is_active": true
+  }
+},
+{
+  "model": "core.printtemplateconfig",
+  "pk": 165,
+  "fields": {
+    "ref_code_prefix": "KMIO/DRO/        /20___",
+    "header_line_1": "KIDWAI MEMORIAL INSTITUTE OF ONCOLOGY",
+    "header_line_2": "Department of Radiation Oncology",
+    "header_line_3": "Radiation Therapy Technician information sheet",
+    "emergency_header_line_3": "Radiation Therapy Technician information sheet",
+    "intro_paragraph": "The scheduled patient lists are handed over to Chief Radiotherapy Technologist RTTs posted in the respective machines to start radiotherapy for the new patients as scheduled in the table below. The following are the list of the new patients for whom radiotherapy is to be started on the respective dates. RTTs are required to perf the necessary procedures as per instructions on the RT chart, including setup and verification",
+    "table_section_title": "New Patient starts from {start_date} to {end_date}",
+    "emergency_intro_paragraph": "The scheduled patient lists are handed over to Chief Radiotherapy Technologists and RTTs posted in the respective machines to start radiotherapy for the new patients as scheduled in the table below. The following are the list of the patients for whom radiotherapy is to be started on an emergency basis on the respective dates. RTTs are required to perofrm the necessary procedures as per instructions on the RT chart, including setup and verification",
+    "emergency_table_title": "Emergency/Vacant Slot list",
+    "note_paragraph_1": "Both the Consultant Radiation oncologist and the Radiation Physicist should have signed and dated the RT Chart and ensure that informed written consent should be signed by the patient and his/her attendant.",
+    "note_paragraph_2": "The Radiation Oncologist and Physicist are requested to attend to new patients setup as per schedule in each shift. Time allocation for starting of new patients on RT to be utilised efficiently without disruption to ongoing treatments in the respective machines",
+    "copy_to_recipients": "1. HOD Physics/Faculty concerned for setup verification\n2. HOU RT I/II/III/ Faculty concerned for setup inspection and verification\n3. Chief Radiotherapy technologist\n4. RTT of concerned shift to start the RT for patients mentioned in the above list\n5. Machine Notice board",
+    "default_signing_authority": "Dr. Naveen T",
+    "default_designation": "Professor and Head of the Department",
+    "department_signature_line": "Department of Radiation Oncology",
+    "brachy_ot_header_line_1": "KIDWAI MEMORIAL INSTITUTE OF ONCOLOGY, BANGALORE.",
+    "brachy_ot_header_line_2": "DEPARTMENT OF RADIATION ONCOLOGY UNIT-III",
+    "brachy_ot_header_line_3": "OT LIST AS ON {date}",
+    "brachy_ot_copy_to": "1-The Prof. & HOD., Radiation Physics,\n2. THE PROF & HOD RADIATION PHYSICS\n3.S/N. Brachytherapy,\n4.Office copy",
+    "brachy_ot_default_signing_authority": "DR. NAVEEN T",
+    "brachy_ot_default_designation": "HOD & HOU RT III",
+    "brachy_ot_department_line": "Department of Radiation Oncology",
+    "page_margin_cm": 2.5,
+    "row_vertical_padding_pt": 2.7,
+    "updated_at": "2026-11-21T14:34:02.885Z"
+  }
+},
+{
+  "model": "core.fieldvalidationconfig",
+  "pk": 1,
+  "fields": {
+    "field_name": "mr_no",
+    "field_label": "Hospital / MR Number",
+    "validation_mode": "range",
+    "exact_length": 7,
+    "min_length": 4,
+    "max_length": 15,
+    "numeric_only": true,
+    "allow_blank": false,
+    "custom_regex": null,
+    "custom_error_message": "MR Number must be numeric and between 4 and 15 digits.",
+    "is_active": true,
+    "updated_at": "2026-11-21T14:33:56.290Z"
+  }
+},
+{
+  "model": "core.fieldvalidationconfig",
+  "pk": 2,
+  "fields": {
+    "field_name": "phone_no",
+    "field_label": "Phone Number",
+    "validation_mode": "range",
+    "exact_length": 10,
+    "min_length": 10,
+    "max_length": 15,
+    "numeric_only": true,
+    "allow_blank": true,
+    "custom_regex": null,
+    "custom_error_message": null,
+    "is_active": true,
+    "updated_at": "2026-11-21T14:33:56.297Z"
+  }
+},
+{
+  "model": "core.fieldvalidationconfig",
+  "pk": 3,
+  "fields": {
+    "field_name": "rt_no",
+    "field_label": "Radiation Therapy (RT) Number",
+    "validation_mode": "range",
+    "exact_length": null,
+    "min_length": 1,
+    "max_length": 25,
+    "numeric_only": false,
+    "allow_blank": false,
+    "custom_regex": null,
+    "custom_error_message": null,
+    "is_active": true,
+    "updated_at": "2026-11-21T14:33:56.294Z"
+  }
+},
+{
+  "model": "core.lookupdefault",
+  "pk": 1,
+  "fields": {
+    "category": "shift",
+    "default_id": "1",
+    "updated_at": "2026-11-14T13:06:41.036Z"
+  }
+},
+{
+  "model": "core.lookupdefault",
+  "pk": 2,
+  "fields": {
+    "category": "technique",
+    "default_id": "1",
+    "updated_at": "2026-11-14T13:06:49.231Z"
+  }
+},
+{
+  "model": "core.lookupdefault",
+  "pk": 3,
+  "fields": {
+    "category": "special_technique",
+    "default_id": "1",
+    "updated_at": "2026-11-14T13:06:58.510Z"
+  }
+},
+{
+  "model": "core.lookupdefault",
+  "pk": 4,
+  "fields": {
+    "category": "designation",
+    "default_id": "1",
+    "updated_at": "2026-11-15T16:30:02.689Z"
+  }
+},
+{
+  "model": "core.lookupdefault",
+  "pk": 5,
+  "fields": {
+    "category": "brachy_applicator",
+    "default_id": "1",
+    "updated_at": "2026-11-17T06:09:52.616Z"
+  }
+},
+{
+  "model": "patients.clinicalunit",
+  "pk": 1,
+  "fields": {
+    "name": "I",
+    "display_order": 1,
+    "is_active": true
+  }
+},
+{
+  "model": "patients.clinicalunit",
+  "pk": 2,
+  "fields": {
+    "name": "II",
+    "display_order": 2,
+    "is_active": true
+  }
+},
+{
+  "model": "patients.clinicalunit",
+  "pk": 3,
+  "fields": {
+    "name": "III",
+    "display_order": 3,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.machinetype",
+  "pk": 1,
+  "fields": {
+    "name": "LINAC",
+    "display_order": 1,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.machinetype",
+  "pk": 2,
+  "fields": {
+    "name": "Brachytherapy - Ir192",
+    "display_order": 2,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.machinetype",
+  "pk": 3,
+  "fields": {
+    "name": "Orthovoltage",
+    "display_order": 4,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.machinetype",
+  "pk": 4,
+  "fields": {
+    "name": "Intra Op",
+    "display_order": 5,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.machinetype",
+  "pk": 5,
+  "fields": {
+    "name": "PBT",
+    "display_order": 6,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.machinetype",
+  "pk": 12,
+  "fields": {
+    "name": "Telecobalt",
+    "display_order": 7,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.machinetype",
+  "pk": 13,
+  "fields": {
+    "name": "Brachytherapy - Co60",
+    "display_order": 3,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.machine",
+  "pk": 1,
+  "fields": {
+    "name": "ELEKTA - LA1",
+    "code": "LA1",
+    "machine_type": "LINAC",
+    "treatment_mode": "Teletherapy",
+    "display_order": 1,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.machine",
+  "pk": 2,
+  "fields": {
+    "name": "ELEKTA - LA2",
+    "code": "LA2",
+    "machine_type": "LINAC",
+    "treatment_mode": "Teletherapy",
+    "display_order": 2,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.machine",
+  "pk": 3,
+  "fields": {
+    "name": "ELEKTA - LA3",
+    "code": "LA3",
+    "machine_type": "LINAC",
+    "treatment_mode": "Teletherapy",
+    "display_order": 3,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.machine",
+  "pk": 4,
+  "fields": {
+    "name": "ELEKTA - LA4",
+    "code": "LA4",
+    "machine_type": "LINAC",
+    "treatment_mode": "Teletherapy",
+    "display_order": 4,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.machine",
+  "pk": 5,
+  "fields": {
+    "name": "Varian - DBX",
+    "code": "DBX",
+    "machine_type": "LINAC",
+    "treatment_mode": "Teletherapy",
+    "display_order": 5,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.machine",
+  "pk": 6,
+  "fields": {
+    "name": "Varian - DHX",
+    "code": "DHX",
+    "machine_type": "LINAC",
+    "treatment_mode": "Teletherapy",
+    "display_order": 6,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.machine",
+  "pk": 7,
+  "fields": {
+    "name": "Varian - Unique",
+    "code": "UNIQUE",
+    "machine_type": "LINAC",
+    "treatment_mode": "Teletherapy",
+    "display_order": 7,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.machine",
+  "pk": 8,
+  "fields": {
+    "name": "Tele-Cobalt",
+    "code": "COBALT",
+    "machine_type": "Telecobalt",
+    "treatment_mode": "Teletherapy",
+    "display_order": 8,
+    "is_active": false
+  }
+},
+{
+  "model": "scheduler.machine",
+  "pk": 129,
+  "fields": {
+    "name": "Bebig- Co60",
+    "code": "BBG",
+    "machine_type": "Brachytherapy - Co60",
+    "treatment_mode": "Brachytherapy",
+    "display_order": 11,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.machine",
+  "pk": 147,
+  "fields": {
+    "name": "Papilon",
+    "code": "PAPL",
+    "machine_type": "Orthovoltage",
+    "treatment_mode": "Brachytherapy",
+    "display_order": 12,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.machine",
+  "pk": 148,
+  "fields": {
+    "name": "Gammamed SCI",
+    "code": "GM-SCI",
+    "machine_type": "Brachytherapy - Ir192",
+    "treatment_mode": "Brachytherapy",
+    "display_order": 9,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.machine",
+  "pk": 156,
+  "fields": {
+    "name": "Gammamed 1",
+    "code": "GM 1",
+    "machine_type": "Brachytherapy - Ir192",
+    "treatment_mode": "Brachytherapy",
+    "display_order": 10,
+    "is_active": false
+  }
+},
+{
+  "model": "scheduler.shift",
+  "pk": 1,
+  "fields": {
+    "name": "I",
+    "display_order": 1,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.shift",
+  "pk": 2,
+  "fields": {
+    "name": "II",
+    "display_order": 2,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.shift",
+  "pk": 3,
+  "fields": {
+    "name": "III",
+    "display_order": 3,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.technique",
+  "pk": 1,
+  "fields": {
+    "name": "2D",
+    "display_order": 1,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.technique",
+  "pk": 2,
+  "fields": {
+    "name": "3D CRT",
+    "display_order": 2,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.technique",
+  "pk": 3,
+  "fields": {
+    "name": "IMRT",
+    "display_order": 3,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.technique",
+  "pk": 7,
+  "fields": {
+    "name": "VMAT",
+    "display_order": 7,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.technique",
+  "pk": 9,
+  "fields": {
+    "name": "Electrons",
+    "display_order": 8,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.specialtechnique",
+  "pk": 1,
+  "fields": {
+    "name": "None",
+    "display_order": 1,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.specialtechnique",
+  "pk": 2,
+  "fields": {
+    "name": "DIBH",
+    "display_order": 2,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.specialtechnique",
+  "pk": 3,
+  "fields": {
+    "name": "TBI",
+    "display_order": 3,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.specialtechnique",
+  "pk": 4,
+  "fields": {
+    "name": "TSET",
+    "display_order": 4,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.specialtechnique",
+  "pk": 5,
+  "fields": {
+    "name": "SRS",
+    "display_order": 5,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.specialtechnique",
+  "pk": 6,
+  "fields": {
+    "name": "SBRT",
+    "display_order": 6,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.specialtechnique",
+  "pk": 7,
+  "fields": {
+    "name": "Gating",
+    "display_order": 7,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.specialtechnique",
+  "pk": 8,
+  "fields": {
+    "name": "Stereotactic",
+    "display_order": 10,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.specialtechnique",
+  "pk": 9,
+  "fields": {
+    "name": "CSI",
+    "display_order": 8,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.specialtechnique",
+  "pk": 10,
+  "fields": {
+    "name": "SRT",
+    "display_order": 9,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.treatmentsite",
+  "pk": 1,
+  "fields": {
+    "name": "Abdomen",
+    "display_order": 3,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.treatmentsite",
+  "pk": 2,
+  "fields": {
+    "name": "Brain",
+    "display_order": 4,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.treatmentsite",
+  "pk": 3,
+  "fields": {
+    "name": "Breast",
+    "display_order": 5,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.treatmentsite",
+  "pk": 4,
+  "fields": {
+    "name": "Extremities",
+    "display_order": 7,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.treatmentsite",
+  "pk": 5,
+  "fields": {
+    "name": "Head and neck",
+    "display_order": 1,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.treatmentsite",
+  "pk": 6,
+  "fields": {
+    "name": "Pelvis",
+    "display_order": 2,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.treatmentsite",
+  "pk": 7,
+  "fields": {
+    "name": "Thorax",
+    "display_order": 6,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.treatmentsite",
+  "pk": 8,
+  "fields": {
+    "name": "Others",
+    "display_order": 8,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.simulatedfor",
+  "pk": 1,
+  "fields": {
+    "name": "Varian",
+    "display_order": 1,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.simulatedfor",
+  "pk": 2,
+  "fields": {
+    "name": "Elekta",
+    "display_order": 2,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.simulatedfor",
+  "pk": 3,
+  "fields": {
+    "name": "Cobalt",
+    "display_order": 3,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.simulatedfor",
+  "pk": 4,
+  "fields": {
+    "name": "Brachy",
+    "display_order": 4,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.treatmentintent",
+  "pk": 1,
+  "fields": {
+    "name": "Radical",
+    "display_order": 1,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.treatmentintent",
+  "pk": 2,
+  "fields": {
+    "name": "Palliative",
+    "display_order": 2,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.treatmentintent",
+  "pk": 3,
+  "fields": {
+    "name": "Adjuvant",
+    "display_order": 3,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.treatmentintent",
+  "pk": 4,
+  "fields": {
+    "name": "Neo-adjuvant",
+    "display_order": 4,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.emergencyreason",
+  "pk": 1,
+  "fields": {
+    "name": "Spinal cord compression",
+    "display_order": 1,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.emergencyreason",
+  "pk": 2,
+  "fields": {
+    "name": "Bleeding",
+    "display_order": 2,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.emergencyreason",
+  "pk": 3,
+  "fields": {
+    "name": "Pain",
+    "display_order": 3,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.emergencyreason",
+  "pk": 4,
+  "fields": {
+    "name": "SVCO",
+    "display_order": 4,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.emergencyreason",
+  "pk": 5,
+  "fields": {
+    "name": "Others",
+    "display_order": 5,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.brachyapplicator",
+  "pk": 1,
+  "fields": {
+    "name": "Intracavitary",
+    "code": "IC",
+    "applicator_type": "Intracavitary",
+    "color_code": "#1976d2",
+    "text_color": "#ffffff",
+    "display_order": 1,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.brachyapplicator",
+  "pk": 2,
+  "fields": {
+    "name": "Interstitial",
+    "code": "IS",
+    "applicator_type": "Interstitial",
+    "color_code": "#2e7d32",
+    "text_color": "#ffffff",
+    "display_order": 2,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.brachyapplicator",
+  "pk": 3,
+  "fields": {
+    "name": "Intracavitary + Interstitial",
+    "code": "IC+IS",
+    "applicator_type": "Intracavitary + Interstitial",
+    "color_code": "#7b1fa2",
+    "text_color": "#ffffff",
+    "display_order": 3,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.brachyapplicator",
+  "pk": 4,
+  "fields": {
+    "name": "Intraluminal",
+    "code": "IL",
+    "applicator_type": "Intraluminal",
+    "color_code": "#ef6c00",
+    "text_color": "#ffffff",
+    "display_order": 4,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.brachyapplicator",
+  "pk": 5,
+  "fields": {
+    "name": "Surface mould",
+    "code": "SM",
+    "applicator_type": "Surface mould",
+    "color_code": "#00897b",
+    "text_color": "#ffffff",
+    "display_order": 5,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.brachyapplicator",
+  "pk": 6,
+  "fields": {
+    "name": "Vaginal Sorbo",
+    "code": "CYL",
+    "applicator_type": "Cylindrical / Vaginal cylinder",
+    "color_code": "#0288d1",
+    "text_color": "#ffffff",
+    "display_order": 6,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.brachyapplicator",
+  "pk": 7,
+  "fields": {
+    "name": "Permenant Implant",
+    "code": "PERM",
+    "applicator_type": "Permanent Implant",
+    "color_code": "#616161",
+    "text_color": "#ffffff",
+    "display_order": 7,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.brachyapplicator",
+  "pk": 8,
+  "fields": {
+    "name": "Others",
+    "code": "OTH",
+    "applicator_type": "Others",
+    "color_code": "#1976d2",
+    "text_color": "#ffffff",
+    "display_order": 8,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.brachyapplicator",
+  "pk": 53,
+  "fields": {
+    "name": "Intracavitary (IC)",
+    "code": null,
+    "applicator_type": "Intracavitary",
+    "color_code": "#1e88e5",
+    "text_color": "#ffffff",
+    "display_order": 1,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.brachyanesthesia",
+  "pk": 1,
+  "fields": {
+    "name": "Local Anaesthesia (LA)",
+    "display_order": 3,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.brachyanesthesia",
+  "pk": 2,
+  "fields": {
+    "name": "Spinal Anaesthesia",
+    "display_order": 1,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.brachyanesthesia",
+  "pk": 3,
+  "fields": {
+    "name": "General Anaesthesia (GA)",
+    "display_order": 2,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.brachyanesthesia",
+  "pk": 4,
+  "fields": {
+    "name": "Conscious Sedation",
+    "display_order": 4,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.brachyanesthesia",
+  "pk": 5,
+  "fields": {
+    "name": "None / Topical",
+    "display_order": 5,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.brachyanesthesia",
+  "pk": 6,
+  "fields": {
+    "name": "Spinal",
+    "display_order": 1,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.treatmentcompletionstatus",
+  "pk": 1,
+  "fields": {
+    "name": "Completed",
+    "is_completed": true,
+    "display_order": 1,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.treatmentcompletionstatus",
+  "pk": 2,
+  "fields": {
+    "name": "Incomplete",
+    "is_completed": false,
+    "display_order": 2,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.treatmentcompletionstatus",
+  "pk": 3,
+  "fields": {
+    "name": "Not Started",
+    "is_completed": false,
+    "display_order": 3,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.treatmentcompletionstatus",
+  "pk": 4,
+  "fields": {
+    "name": "Defaulted",
+    "is_completed": false,
+    "display_order": 4,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.treatmentcompletionstatus",
+  "pk": 5,
+  "fields": {
+    "name": "Discontinued",
+    "is_completed": false,
+    "display_order": 5,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.treatmentcompletionstatus",
+  "pk": 6,
+  "fields": {
+    "name": "Cancelled",
+    "is_completed": false,
+    "display_order": 6,
+    "is_active": true
+  }
+},
+{
+  "model": "scheduler.machinemapping",
+  "pk": 1,
+  "fields": {
+    "machine": 1,
+    "allowed_sites": "Abdomen, Brain, Breast, Extremities, Head and neck, Pelvis, Thorax, Others",
+    "max_daily_starts": 2,
+    "is_active": true,
+    "updated_at": "2026-11-21T14:31:04.705Z",
+    "allowed_shifts": [
+      1,
+      2
+    ],
+    "allowed_techniques": [
+      1,
+      2,
+      3,
+      7
+    ],
+    "allowed_special_techniques": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ]
+  }
+},
+{
+  "model": "scheduler.machinemapping",
+  "pk": 2,
+  "fields": {
+    "machine": 2,
+    "allowed_sites": "Abdomen, Brain, Breast, Extremities, Head and neck, Pelvis, Thorax, Others",
+    "max_daily_starts": 2,
+    "is_active": true,
+    "updated_at": "2026-11-14T18:49:57.251Z",
+    "allowed_shifts": [
+      1,
+      2
+    ],
+    "allowed_techniques": [
+      1,
+      2,
+      3,
+      7
+    ],
+    "allowed_special_techniques": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ]
+  }
+},
+{
+  "model": "scheduler.machinemapping",
+  "pk": 3,
+  "fields": {
+    "machine": 3,
+    "allowed_sites": "Abdomen, Brain, Breast, Extremities, Head and neck, Pelvis, Thorax, Others",
+    "max_daily_starts": 2,
+    "is_active": true,
+    "updated_at": "2026-11-14T18:50:04.547Z",
+    "allowed_shifts": [
+      1,
+      2
+    ],
+    "allowed_techniques": [
+      1,
+      2,
+      3,
+      7
+    ],
+    "allowed_special_techniques": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ]
+  }
+},
+{
+  "model": "scheduler.machinemapping",
+  "pk": 4,
+  "fields": {
+    "machine": 4,
+    "allowed_sites": "Abdomen, Brain, Breast, Extremities, Head and neck, Pelvis, Thorax, Others",
+    "max_daily_starts": 2,
+    "is_active": true,
+    "updated_at": "2026-11-14T18:52:01.926Z",
+    "allowed_shifts": [
+      1,
+      2
+    ],
+    "allowed_techniques": [
+      1,
+      2,
+      3,
+      7,
+      9
+    ],
+    "allowed_special_techniques": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      9,
+      8
+    ]
+  }
+},
+{
+  "model": "scheduler.machinemapping",
+  "pk": 5,
+  "fields": {
+    "machine": 5,
+    "allowed_sites": "Abdomen, Brain, Breast, Extremities, Head and neck, Pelvis, Thorax, Others",
+    "max_daily_starts": 2,
+    "is_active": true,
+    "updated_at": "2026-11-14T18:52:57.275Z",
+    "allowed_shifts": [
+      1,
+      2
+    ],
+    "allowed_techniques": [
+      1,
+      2,
+      3
+    ],
+    "allowed_special_techniques": [
+      1
+    ]
+  }
+},
+{
+  "model": "scheduler.machinemapping",
+  "pk": 6,
+  "fields": {
+    "machine": 6,
+    "allowed_sites": "Abdomen, Brain, Breast, Extremities, Head and neck, Pelvis, Thorax, Others",
+    "max_daily_starts": 2,
+    "is_active": true,
+    "updated_at": "2026-11-14T18:53:12.803Z",
+    "allowed_shifts": [
+      1,
+      2
+    ],
+    "allowed_techniques": [
+      1,
+      2
+    ],
+    "allowed_special_techniques": [
+      1
+    ]
+  }
+},
+{
+  "model": "scheduler.machinemapping",
+  "pk": 7,
+  "fields": {
+    "machine": 7,
+    "allowed_sites": "Abdomen, Brain, Breast, Extremities, Head and neck, Pelvis, Thorax, Others",
+    "max_daily_starts": 2,
+    "is_active": true,
+    "updated_at": "2026-11-14T18:53:26.362Z",
+    "allowed_shifts": [
+      1,
+      2
+    ],
+    "allowed_techniques": [
+      1,
+      2,
+      3
+    ],
+    "allowed_special_techniques": [
+      1
+    ]
+  }
+},
+{
+  "model": "scheduler.machinemapping",
+  "pk": 8,
+  "fields": {
+    "machine": 8,
+    "allowed_sites": "Abdomen, Brain, Breast, Extremities, Head and neck, Pelvis, Thorax, Others",
+    "max_daily_starts": 2,
+    "is_active": true,
+    "updated_at": "2026-11-14T18:50:53.885Z",
+    "allowed_shifts": [
+      1,
+      2
+    ],
+    "allowed_techniques": [
+      1,
+      2
+    ],
+    "allowed_special_techniques": [
+      1
+    ]
+  }
+},
+{
+  "model": "scheduler.machinemapping",
+  "pk": 129,
+  "fields": {
+    "machine": 129,
+    "allowed_sites": "Abdomen, Brain, Breast, Extremities, Head and neck, Pelvis, Thorax, Others",
+    "max_daily_starts": 3,
+    "is_active": true,
+    "updated_at": "2026-11-17T08:04:46.824Z",
+    "allowed_shifts": [],
+    "allowed_techniques": [],
+    "allowed_special_techniques": []
+  }
+},
+{
+  "model": "scheduler.machinemapping",
+  "pk": 148,
+  "fields": {
+    "machine": 147,
+    "allowed_sites": "Abdomen, Brain, Breast, Extremities, Head and neck, Pelvis, Thorax, Others",
+    "max_daily_starts": 3,
+    "is_active": true,
+    "updated_at": "2026-11-17T10:39:58.687Z",
+    "allowed_shifts": [],
+    "allowed_techniques": [],
+    "allowed_special_techniques": []
+  }
+},
+{
+  "model": "scheduler.machinemapping",
+  "pk": 149,
+  "fields": {
+    "machine": 148,
+    "allowed_sites": "Abdomen, Brain, Breast, Extremities, Head and neck, Pelvis, Thorax, Others",
+    "max_daily_starts": 3,
+    "is_active": true,
+    "updated_at": "2026-11-17T10:40:24.474Z",
+    "allowed_shifts": [],
+    "allowed_techniques": [],
+    "allowed_special_techniques": []
+  }
+},
+{
+  "model": "scheduler.machinemapping",
+  "pk": 157,
+  "fields": {
+    "machine": 156,
+    "allowed_sites": "Abdomen, Brain, Breast, Extremities, Head and neck, Pelvis, Thorax, Others",
+    "max_daily_starts": 3,
+    "is_active": true,
+    "updated_at": "2026-11-17T11:41:06.979Z",
+    "allowed_shifts": [],
+    "allowed_techniques": [],
+    "allowed_special_techniques": []
+  }
+}
+]
