@@ -21,7 +21,7 @@ from apps.core.validators import get_or_create_field_config, validate_field_valu
 from apps.patients.models import Patient
 from apps.scheduler.models import (
     Machine, Shift, Technique, SpecialTechnique, TreatmentSite, TreatmentIntent, MachineMapping, TreatmentSchedule, Holiday,
-    BrachyApplicator, BrachyAnesthesia, BrachytherapyAppointment, TreatmentCompletionStatus, MachineType
+    BrachyApplicator, BrachyAnesthesia, BrachytherapyAppointment, TreatmentCompletionStatus, MachineType, MachineDailyStats
 )
 from apps.core.permissions import (
     can_edit_locked_identity,
@@ -34,7 +34,11 @@ from apps.core.permissions import (
     can_edit_patient,
     can_register_patient,
     can_print_schedules,
-    get_four_months_ago
+    get_four_months_ago,
+    is_rtt,
+    is_chief_rtt,
+    can_enter_machine_stats,
+    can_approve_machine_stats,
 )
 from apps.scheduler.views import get_month_calendar_data
 
@@ -6349,8 +6353,217 @@ def run_tests():
     assert expected_models.issubset(fixture_models), f"Missing models in fixture: {expected_models - fixture_models}"
     assert 'patients.patient' not in fixture_models and 'auth.user' not in fixture_models, "Fixture must not contain PHI or user credentials"
     role_names_in_fixture = {item['fields']['role_name'] for item in fixture_data if item['model'] == 'core.role'}
-    assert {'Admin', 'SubAdmin', 'Consultant', 'Resident', 'Front Desk', 'Physics', 'Nursing'}.issubset(role_names_in_fixture)
+    assert {'Admin', 'SubAdmin', 'Consultant', 'Resident', 'Front Desk', 'Physics', 'Nursing', 'RT Technician (RTT)', 'Chief RTT'}.issubset(role_names_in_fixture)
     print("✓ Test 62 Passed: Login username dropdown removed, case-insensitive login verified, and reference lookup & role fixture validated.")
+
+    # 63. Test RT Technician (RTT) & Chief RTT Roles, Patient List (Prev/This/Next Week + Emergency Tag), 2-Half Machine Stats, Bulk Approval & Printouts
+    print("\n--- Test 63: RT Technician (RTT) & Chief RTT Workflows ---")
+
+    rtt_role = Role.objects.get(role_id=8)
+    chief_rtt_role = Role.objects.get(role_id=9)
+    assert rtt_role.role_name == 'RT Technician (RTT)'
+    assert chief_rtt_role.role_name == 'Chief RTT'
+
+    User.objects.filter(username__in=['test_rtt_63', 'test_chief_rtt_63']).delete()
+    rtt_u = User.objects.create_user(username='test_rtt_63', first_name='Ramesh RTT', password='pass_rtt_63', is_active=True)
+    UserProfile.objects.create(user=rtt_u, role=rtt_role, is_approved=True)
+    chief_u = User.objects.create_user(username='test_chief_rtt_63', first_name='Suresh Chief RTT', password='pass_chief_63', is_active=True)
+    UserProfile.objects.create(user=chief_u, role=chief_rtt_role, is_approved=True)
+
+    # 1. Permission boundary checks
+    assert is_rtt(rtt_u) is True and is_chief_rtt(rtt_u) is False
+    assert can_enter_machine_stats(rtt_u) is True
+    assert can_approve_machine_stats(rtt_u) is False
+    assert can_print_schedules(rtt_u) is False
+    assert can_register_patient(rtt_u) is False
+    assert can_schedule_patient(rtt_u) is False
+
+    assert is_chief_rtt(chief_u) is True and is_rtt(chief_u) is False
+    assert can_enter_machine_stats(chief_u) is True
+    assert can_approve_machine_stats(chief_u) is True
+    assert can_print_schedules(chief_u) is True
+
+    # 2. Simple Dashboard & Toolbar check
+    c_rtt = Client()
+    c_rtt.force_login(rtt_u)
+    resp_rtt_dash = c_rtt.get('/dashboard/')
+    assert resp_rtt_dash.status_code == 200
+    rtt_dash_html = resp_rtt_dash.content.decode('utf-8')
+    assert 'Patient List' in rtt_dash_html
+    assert 'Enter Machine Stats' in rtt_dash_html
+    assert '1. Register Patients' not in rtt_dash_html
+    assert 'Approve &amp; Printouts' not in rtt_dash_html
+
+    c_chief = Client()
+    c_chief.force_login(chief_u)
+    resp_chief_dash = c_chief.get('/dashboard/')
+    assert resp_chief_dash.status_code == 200
+    chief_dash_html = resp_chief_dash.content.decode('utf-8')
+    assert 'Patient List' in chief_dash_html
+    assert 'Enter Machine Stats' in chief_dash_html
+    assert 'Approve &amp; Printouts' in chief_dash_html
+
+    # 3. RTT Patient List (Previous Week, This Week, Next Week Mon-Sat + Machine Filter + Emergency Tagged)
+    this_mon = date.today() - timedelta(days=date.today().weekday())
+    prev_tue = this_mon - timedelta(days=6)
+    this_wed = this_mon + timedelta(days=2)
+    next_thu = this_mon + timedelta(days=10)
+
+    mach_list = list(Machine.objects.filter(is_active=True, treatment_mode='Teletherapy').order_by('display_order')[:2])
+    m1 = mach_list[0]
+    m2 = mach_list[1] if len(mach_list) > 1 else mach_list[0]
+    shifts_list = list(Shift.objects.filter(is_active=True).order_by('display_order')[:2])
+    s1 = shifts_list[0]
+    s2 = shifts_list[1] if len(shifts_list) > 1 else shifts_list[0]
+
+    Patient.objects.filter(mr_no__in=[9999631, 9999632, 9999633]).delete()
+    pt_prev = Patient.objects.create(mr_no=9999631, pt_name='RTT PREV WEEK PT', age=50, sex='M', diagnosis='CA LARYNX', primary_consultant=cons_1)
+    pt_emerg = Patient.objects.create(mr_no=9999632, pt_name='RTT EMERG THIS WEEK', age=61, sex='F', diagnosis='CA CERVIX SVCO', primary_consultant=cons_1)
+    pt_next = Patient.objects.create(mr_no=9999633, pt_name='RTT NEXT WEEK PT', age=48, sex='M', diagnosis='CA LUNG', primary_consultant=cons_1)
+
+    TreatmentSchedule.objects.create(
+        patient=pt_prev, treatment_type='Teletherapy', machine=m1, shift=s1,
+        date_of_start=prev_tue, status='Scheduled', created_by=admin_user
+    )
+    TreatmentSchedule.objects.create(
+        patient=pt_emerg, treatment_type='Teletherapy', machine=m1, shift=s1,
+        date_of_start=None, intended_start_date=this_wed, is_emergency_slot=True,
+        slot_category='Emergency', emergency_reason='SVCO', status='Emergency', created_by=admin_user
+    )
+    TreatmentSchedule.objects.create(
+        patient=pt_next, treatment_type='Teletherapy', machine=m2, shift=s2,
+        date_of_start=next_thu, status='Scheduled', created_by=admin_user
+    )
+
+    resp_plist = c_rtt.get('/scheduler/rtt/patient-list/')
+    assert resp_plist.status_code == 200
+    plist_html = resp_plist.content.decode('utf-8')
+    assert 'Previous Week (Mon' in plist_html
+    assert 'This Week (Mon' in plist_html
+    assert 'Next Week (Mon' in plist_html
+    assert 'RTT PREV WEEK PT' in plist_html
+    assert 'RTT EMERG THIS WEEK' in plist_html
+    assert 'RTT NEXT WEEK PT' in plist_html
+    assert 'EMERGENCY' in plist_html
+
+    # Machine filter check
+    if m1.id != m2.id:
+        resp_plist_m1 = c_rtt.get(f'/scheduler/rtt/patient-list/?machine_id={m1.id}')
+        m1_html = resp_plist_m1.content.decode('utf-8')
+        assert 'RTT PREV WEEK PT' in m1_html and 'RTT EMERG THIS WEEK' in m1_html
+        assert 'RTT NEXT WEEK PT' not in m1_html, "Machine filter must exclude patients on other machines"
+
+    # 4. MR Lookup API for confirmation
+    resp_mr_api = c_rtt.get('/scheduler/rtt/api/patient-by-mr/?mr_no=9999632')
+    assert resp_mr_api.status_code == 200
+    mr_json = resp_mr_api.json()
+    assert mr_json['found'] is True
+    assert mr_json['pt_name'] == 'RTT EMERG THIS WEEK'
+    assert mr_json['diagnosis'] == 'CA CERVIX SVCO'
+    assert mr_json['is_emergency'] is True
+
+    resp_mr_missing = c_rtt.get('/scheduler/rtt/api/patient-by-mr/?mr_no=888888888')
+    assert resp_mr_missing.json()['found'] is False
+
+    # 5. Enter Machine Stats (2-Half Form) for Day 1 & Day 2 as RTT
+    day1 = date.today()
+    day2 = date.today() - timedelta(days=1)
+    MachineDailyStats.objects.filter(stat_date__in=[day1, day2], machine=m1).delete()
+
+    resp_ms_get = c_rtt.get(f'/scheduler/rtt/machine-stats/?date={day1.isoformat()}&machine_id={m1.id}')
+    assert resp_ms_get.status_code == 200
+    ms_html = resp_ms_get.content.decode('utf-8')
+    assert 'Patients Treated by Shift' in ms_html
+    assert 'New Patients Treated' in ms_html
+    assert 'Treatment Ended Today' in ms_html
+    assert 'Notes for the Day' in ms_html
+
+    resp_ms_post1 = c_rtt.post('/scheduler/rtt/machine-stats/', {
+        'stat_date': day1.isoformat(),
+        'machine_id': str(m1.id),
+        'shift_id': [str(s1.id), str(s2.id)] if s1.id != s2.id else [str(s1.id)],
+        'patients_treated': ['24', '18'] if s1.id != s2.id else ['24'],
+        'new_mr_no': ['9999632'],
+        'new_is_emergency': ['1'],
+        'ended_mr_no': ['9999631'],
+        'notes': 'All shifts completed smoothly. QA passed.',
+    }, follow=True)
+    assert resp_ms_post1.status_code == 200
+    stat1 = MachineDailyStats.objects.get(stat_date=day1, machine=m1)
+    assert stat1.status == 'Pending'
+    assert stat1.notes == 'All shifts completed smoothly. QA passed.'
+    assert stat1.total_patients_treated == (42 if s1.id != s2.id else 24)
+    assert stat1.new_patient_entries.count() == 1
+    assert stat1.new_patient_entries.first().patient_name == 'RTT EMERG THIS WEEK'
+    assert stat1.new_patient_entries.first().diagnosis == 'CA CERVIX SVCO'
+    assert stat1.new_patient_entries.first().is_emergency is True
+    assert stat1.ended_patient_entries.count() == 1
+    assert stat1.ended_patient_entries.first().patient_name == 'RTT PREV WEEK PT'
+
+    # Day 2 entry
+    c_rtt.post('/scheduler/rtt/machine-stats/', {
+        'stat_date': day2.isoformat(),
+        'machine_id': str(m1.id),
+        'shift_id': [str(s1.id)],
+        'patients_treated': ['20'],
+        'new_mr_no': ['9999633'],
+        'new_is_emergency': ['0'],
+        'ended_mr_no': [],
+        'notes': 'Day 2 routine delivery.',
+    }, follow=True)
+    stat2 = MachineDailyStats.objects.get(stat_date=day2, machine=m1)
+    assert stat2.status == 'Pending'
+
+    # Security: RTT blocked from Approvals & Printouts
+    resp_rtt_app = c_rtt.get('/scheduler/rtt/machine-stats/approvals/')
+    assert resp_rtt_app.status_code == 302
+    resp_rtt_print = c_rtt.get(f'/scheduler/rtt/machine-stats/print/?stat_id={stat1.id}')
+    assert resp_rtt_print.status_code == 302
+
+    # 6. Chief RTT Bulk Multi-Day Approval & Printouts
+    resp_bulk = c_chief.post('/scheduler/rtt/machine-stats/approvals/', {
+        'action': 'approve',
+        'stat_ids': [str(stat1.id), str(stat2.id)],
+    }, follow=True)
+    assert resp_bulk.status_code == 200
+    stat1.refresh_from_db()
+    stat2.refresh_from_db()
+    assert stat1.status == 'Approved' and stat1.approved_by == chief_u
+    assert stat2.status == 'Approved' and stat2.approved_by == chief_u
+
+    # Approved entry cannot be modified by RTT
+    resp_rtt_edit_locked = c_rtt.post('/scheduler/rtt/machine-stats/', {
+        'stat_date': day1.isoformat(),
+        'machine_id': str(m1.id),
+        'shift_id': [str(s1.id)],
+        'patients_treated': ['99'],
+        'notes': 'Tamper attempt',
+    }, follow=True)
+    stat1.refresh_from_db()
+    assert stat1.notes == 'All shifts completed smoothly. QA passed.', "Approved entry must remain locked from RTT modification"
+
+    # Chief RTT Print HTML & PDF
+    resp_chief_print = c_chief.get(f'/scheduler/rtt/machine-stats/print/?stat_ids={stat1.id},{stat2.id}')
+    assert resp_chief_print.status_code == 200
+    print_html = resp_chief_print.content.decode('utf-8')
+    assert 'RTT EMERG THIS WEEK' in print_html
+    assert 'CA CERVIX SVCO' in print_html
+    assert 'Approved' in print_html
+
+    resp_chief_pdf = c_chief.get(f'/scheduler/rtt/machine-stats/pdf/?stat_ids={stat1.id},{stat2.id}')
+    assert resp_chief_pdf.status_code == 200
+    assert 'application/pdf' in resp_chief_pdf['Content-Type']
+    assert resp_chief_pdf.content.startswith(b'%PDF-')
+
+    # Cleanup
+    stat1.delete()
+    stat2.delete()
+    pt_prev.delete()
+    pt_emerg.delete()
+    pt_next.delete()
+    rtt_u.delete()
+    chief_u.delete()
+    print("✓ Test 63 Passed: RT Technician (RTT) & Chief RTT roles, week/machine Patient List, 2-half Machine Stats, live MR lookup, bulk multi-day approval, and print/PDF verified.")
 
     print("\n==================================================")
     print("ALL RADIOTHERAPY SCHEDULER TESTS PASSED (100% GREEN)!")

@@ -57,6 +57,8 @@
                     <th style="padding: 12px 8px; text-align: center; background: #002244;">Edit Patient</th>
                     <th style="padding: 12px 8px; text-align: center; background: #002244;">Locked ID</th>
                     <th style="padding: 12px 8px; text-align: center;">Reports</th>
+                    <th style="padding: 12px 8px; text-align: center;">RTT Stats</th>
+                    <th style="padding: 12px 8px; text-align: center;">Approve Stats</th>
                     <th style="padding: 12px 8px; text-align: center;">Mappings</th>
                     <th style="padding: 12px 8px; text-align: center;">Lookups</th>
                     <th style="padding: 12px 8px; text-align: center;">Users Admin</th>
@@ -132,6 +134,14 @@
                     <td style="padding: 12px 8px; text-align: center; vertical-align: middle;">
                         {% if r.role_id == 1 or r.cap_view_reports %}<span style="color: #16a34a;">✅</span>{% else %}<span style="color: #94a3b8;">❌</span>{% endif %}
                     </td>
+                    <!-- RTT Stats -->
+                    <td style="padding: 12px 8px; text-align: center; vertical-align: middle;">
+                        {% if r.role_id == 1 or r.cap_enter_machine_stats %}<span style="color: #16a34a;">✅</span>{% else %}<span style="color: #94a3b8;">❌</span>{% endif %}
+                    </td>
+                    <!-- Approve Stats -->
+                    <td style="padding: 12px 8px; text-align: center; vertical-align: middle;">
+                        {% if r.role_id == 1 or r.cap_approve_machine_stats %}<span style="color: #16a34a;">✅</span>{% else %}<span style="color: #94a3b8;">❌</span>{% endif %}
+                    </td>
                     <!-- Mappings -->
                     <td style="padding: 12px 8px; text-align: center; vertical-align: middle;">
                         {% if r.role_id == 1 or r.cap_manage_mappings %}<span style="color: #16a34a;">✅</span>{% else %}<span style="color: #94a3b8;">❌</span>{% endif %}
@@ -161,7 +171,7 @@
                 </tr>
                 {% empty %}
                 <tr>
-                    <td colspan="14" style="text-align: center; padding: 30px; color: #64748b;">No roles configured.</td>
+                    <td colspan="16" style="text-align: center; padding: 30px; color: #64748b;">No roles configured.</td>
                 </tr>
                 {% endfor %}
             </tbody>

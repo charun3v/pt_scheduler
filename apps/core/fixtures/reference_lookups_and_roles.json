@@ -21,7 +21,9 @@
     "cap_manage_roles": true,
     "cap_delete_records": true,
     "cap_export_data": true,
-    "cap_view_reports": true
+    "cap_view_reports": true,
+    "cap_enter_machine_stats": true,
+    "cap_approve_machine_stats": true
   }
 },
 {
@@ -46,7 +48,9 @@
     "cap_manage_roles": false,
     "cap_delete_records": false,
     "cap_export_data": true,
-    "cap_view_reports": true
+    "cap_view_reports": true,
+    "cap_enter_machine_stats": false,
+    "cap_approve_machine_stats": false
   }
 },
 {
@@ -71,7 +75,9 @@
     "cap_manage_roles": false,
     "cap_delete_records": false,
     "cap_export_data": true,
-    "cap_view_reports": true
+    "cap_view_reports": true,
+    "cap_enter_machine_stats": false,
+    "cap_approve_machine_stats": false
   }
 },
 {
@@ -96,7 +102,9 @@
     "cap_manage_roles": false,
     "cap_delete_records": false,
     "cap_export_data": true,
-    "cap_view_reports": true
+    "cap_view_reports": true,
+    "cap_enter_machine_stats": false,
+    "cap_approve_machine_stats": false
   }
 },
 {
@@ -121,7 +129,9 @@
     "cap_manage_roles": false,
     "cap_delete_records": false,
     "cap_export_data": false,
-    "cap_view_reports": true
+    "cap_view_reports": true,
+    "cap_enter_machine_stats": false,
+    "cap_approve_machine_stats": false
   }
 },
 {
@@ -146,7 +156,9 @@
     "cap_manage_roles": false,
     "cap_delete_records": false,
     "cap_export_data": true,
-    "cap_view_reports": true
+    "cap_view_reports": true,
+    "cap_enter_machine_stats": false,
+    "cap_approve_machine_stats": false
   }
 },
 {
@@ -171,7 +183,63 @@
     "cap_manage_roles": false,
     "cap_delete_records": false,
     "cap_export_data": true,
-    "cap_view_reports": true
+    "cap_view_reports": true,
+    "cap_enter_machine_stats": false,
+    "cap_approve_machine_stats": false
+  }
+},
+{
+  "model": "core.role",
+  "pk": 8,
+  "fields": {
+    "role_name": "RT Technician (RTT)",
+    "role_description": "Radiotherapy Technologist — Enter Daily Machine Stats & View Patient Lists",
+    "display_order": 8,
+    "is_active": true,
+    "cap_login": true,
+    "cap_view_patients": true,
+    "cap_view_pending_queue": false,
+    "cap_register_patient": false,
+    "cap_schedule_patient": false,
+    "cap_edit_patient": false,
+    "cap_edit_locked_identity": false,
+    "cap_manual_schedule": false,
+    "cap_manage_mappings": false,
+    "cap_manage_lookups": false,
+    "cap_manage_users": false,
+    "cap_manage_roles": false,
+    "cap_delete_records": false,
+    "cap_export_data": false,
+    "cap_view_reports": false,
+    "cap_enter_machine_stats": true,
+    "cap_approve_machine_stats": false
+  }
+},
+{
+  "model": "core.role",
+  "pk": 9,
+  "fields": {
+    "role_name": "Chief RTT",
+    "role_description": "Chief Radiotherapy Technologist — Machine Stats, Bulk Approval & Printouts",
+    "display_order": 9,
+    "is_active": true,
+    "cap_login": true,
+    "cap_view_patients": true,
+    "cap_view_pending_queue": false,
+    "cap_register_patient": false,
+    "cap_schedule_patient": false,
+    "cap_edit_patient": false,
+    "cap_edit_locked_identity": false,
+    "cap_manual_schedule": false,
+    "cap_manage_mappings": false,
+    "cap_manage_lookups": false,
+    "cap_manage_users": false,
+    "cap_manage_roles": false,
+    "cap_delete_records": false,
+    "cap_export_data": true,
+    "cap_view_reports": true,
+    "cap_enter_machine_stats": true,
+    "cap_approve_machine_stats": true
   }
 },
 {
@@ -482,7 +550,7 @@
 },
 {
   "model": "core.printtemplateconfig",
-  "pk": 165,
+  "pk": 169,
   "fields": {
     "ref_code_prefix": "KMIO/DRO/        /20___",
     "header_line_1": "KIDWAI MEMORIAL INSTITUTE OF ONCOLOGY",
@@ -508,7 +576,7 @@
     "brachy_ot_department_line": "Department of Radiation Oncology",
     "page_margin_cm": 2.5,
     "row_vertical_padding_pt": 2.7,
-    "updated_at": "2026-11-21T14:34:02.885Z"
+    "updated_at": "2026-12-15T12:29:56.991Z"
   }
 },
 {
@@ -526,7 +594,7 @@
     "custom_regex": null,
     "custom_error_message": "MR Number must be numeric and between 4 and 15 digits.",
     "is_active": true,
-    "updated_at": "2026-11-21T14:33:56.290Z"
+    "updated_at": "2026-12-15T12:29:52.742Z"
   }
 },
 {
@@ -544,7 +612,7 @@
     "custom_regex": null,
     "custom_error_message": null,
     "is_active": true,
-    "updated_at": "2026-11-21T14:33:56.297Z"
+    "updated_at": "2026-12-15T12:29:52.751Z"
   }
 },
 {
@@ -562,7 +630,7 @@
     "custom_regex": null,
     "custom_error_message": null,
     "is_active": true,
-    "updated_at": "2026-11-21T14:33:56.294Z"
+    "updated_at": "2026-12-15T12:29:52.746Z"
   }
 },
 {
@@ -1434,7 +1502,7 @@
     "allowed_sites": "Abdomen, Brain, Breast, Extremities, Head and neck, Pelvis, Thorax, Others",
     "max_daily_starts": 2,
     "is_active": true,
-    "updated_at": "2026-11-21T14:31:04.705Z",
+    "updated_at": "2026-12-15T12:28:51.583Z",
     "allowed_shifts": [
       1,
       2

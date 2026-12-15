@@ -1,5 +1,6 @@
 from django.urls import path
 from . import views
+from . import rtt_views
 from apps.reports import views as report_views
 
 urlpatterns = [
@@ -35,4 +36,12 @@ urlpatterns = [
     path('api/machine-options/<int:machine_id>/', views.get_machine_options_api, name='api_machine_options'),
     path('api/nearest-free-slot/', views.get_nearest_free_slot_api, name='api_nearest_free_slot'),
     path('api/mapped-machine-slots/', views.get_mapped_machines_slots_api, name='api_mapped_machine_slots'),
+
+    # RT Technician (RTT) & Chief RTT workflows
+    path('rtt/patient-list/', rtt_views.rtt_patient_list_view, name='rtt_patient_list'),
+    path('rtt/machine-stats/', rtt_views.rtt_enter_machine_stats_view, name='rtt_enter_machine_stats'),
+    path('rtt/api/patient-by-mr/', rtt_views.rtt_patient_lookup_api, name='rtt_patient_lookup_api'),
+    path('rtt/machine-stats/approvals/', rtt_views.rtt_machine_stats_approvals_view, name='rtt_machine_stats_approvals'),
+    path('rtt/machine-stats/print/', rtt_views.rtt_machine_stats_print_view, name='rtt_machine_stats_print'),
+    path('rtt/machine-stats/pdf/', rtt_views.rtt_machine_stats_pdf_view, name='rtt_machine_stats_pdf'),
 ]

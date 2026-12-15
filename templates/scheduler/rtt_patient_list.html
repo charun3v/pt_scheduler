@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+
+{% block title %}Patient List (Prev / This / Next Week) - {{ APP_TITLE }}{% endblock %}
+
+{% block extra_head %}
+<style>
+    @media print {
+        .access-app-header, .access-toolbar, .no-print { display: none !important; }
+        body { background: #fff !important; }
+        .access-container { padding: 0 !important; max-width: 100% !important; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div style="max-width: 1280px; margin: 0 auto;">
+
+    <!-- Simple Top Header & Filters -->
+    <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 14px 18px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.06);">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+            <div>
+                <h2 style="margin: 0; font-size: 18px; color: #003366;">📋 New &amp; Emergency Scheduled Teletherapy Patient List</h2>
+                <div style="font-size: 12px; color: #64748b; margin-top: 2px;">
+                    Monday – Saturday schedule for Previous Week, This Week, and Next Week
+                    &nbsp;|&nbsp; Showing <strong>{{ total_shown }}</strong> patient{{ total_shown|pluralize }}
+                    {% if total_emergency > 0 %}
+                        (<span style="color: #b91c1c; font-weight: bold;">{{ total_emergency }} Emergency/Vacant tagged</span>)
+                    {% endif %}
+                </div>
+            </div>
+            <div class="no-print" style="display: flex; gap: 8px; align-items: center;">
+                {% if can_print %}
+                <button type="button" onclick="window.print();" class="action-ribbon-btn" style="padding: 6px 12px; font-weight: bold; cursor: pointer;">
+                    🖨️ Print List
+                </button>
+                {% endif %}
+                <a href="{% url 'rtt_enter_machine_stats' %}" class="action-ribbon-btn btn-highlight" style="padding: 6px 14px; font-weight: bold;">
+                    📊 Enter Machine Stats
+                </a>
+                <a href="{% url 'dashboard' %}" class="action-ribbon-btn" style="padding: 6px 12px;">
+                    &larr; Dashboard
+                </a>
+            </div>
+        </div>
+
+        <!-- Filters Form -->
+        <form method="GET" action="{% url 'rtt_patient_list' %}" class="no-print" style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap; border-top: 1px solid #e2e8f0; padding-top: 10px;">
+            <!-- Week Tabs -->
+            <div style="display: flex; gap: 4px; flex-wrap: wrap;">
+                <button type="submit" name="week" value="all"
+                        class="action-ribbon-btn {% if week_filter == 'all' %}btn-highlight{% endif %}"
+                        style="padding: 5px 10px; font-size: 12px; cursor: pointer;">
+                    All 3 Weeks ({{ prev_count|add:this_count|add:next_count }})
+                </button>
+                <button type="submit" name="week" value="prev"
+                        class="action-ribbon-btn {% if week_filter == 'prev' %}btn-highlight{% endif %}"
+                        style="padding: 5px 10px; font-size: 12px; cursor: pointer;">
+                    Previous Week ({{ prev_count }})
+                </button>
+                <button type="submit" name="week" value="this"
+                        class="action-ribbon-btn {% if week_filter == 'this' %}btn-highlight{% endif %}"
+                        style="padding: 5px 10px; font-size: 12px; cursor: pointer;">
+                    This Week ({{ this_count }})
+                </button>
+                <button type="submit" name="week" value="next"
+                        class="action-ribbon-btn {% if week_filter == 'next' %}btn-highlight{% endif %}"
+                        style="padding: 5px 10px; font-size: 12px; cursor: pointer;">
+                    Next Week ({{ next_count }})
+                </button>
+            </div>
+
+            <div style="flex-grow: 1;"></div>
+
+            <!-- Machine Name Filter -->
+            <div style="display: flex; align-items: center; gap: 6px;">
+                <label for="machineFilter" style="font-size: 12px; font-weight: bold; color: #334155;">Machine:</label>
+                <select id="machineFilter" name="machine_id" onchange="this.form.submit();"
+                        style="padding: 5px 10px; font-size: 12px; border: 1px solid #94a3b8; border-radius: 4px; background: #fff;">
+                    <option value="">All Machines</option>
+                    {% for m in machines %}
+                        <option value="{{ m.id }}" {% if selected_machine_id == m.id %}selected{% endif %}>{{ m.name }} ({{ m.code }})</option>
+                    {% endfor %}
+                </select>
+                <input type="hidden" id="activeWeekInput" value="{{ week_filter }}">
+                {% if selected_machine_id or week_filter != 'all' %}
+                    <a href="{% url 'rtt_patient_list' %}" class="action-ribbon-btn" style="padding: 5px 10px; font-size: 11px;">Reset</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+
+    <!-- Week Sections -->
+    {% for sec in sections %}
+    <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; margin-bottom: 16px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+        <div style="background: #f1f5f9; border-bottom: 2px solid {{ sec.badge_bg }}; padding: 8px 16px; display: flex; justify-content: space-between; align-items: center;">
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <strong style="font-size: 14px; color: #0f172a;">{{ sec.title }}</strong>
+                <span style="font-size: 12px; color: #475569;">
+                    ({{ sec.start|date:"d-M-Y" }} to {{ sec.end|date:"d-M-Y" }})
+                </span>
+            </div>
+            <span style="background: {{ sec.badge_bg }}; color: #fff; font-size: 11px; font-weight: bold; padding: 2px 10px; border-radius: 12px;">
+                {{ sec.rows|length }} Patient{{ sec.rows|length|pluralize }}
+            </span>
+        </div>
+
+        <div style="overflow-x: auto;">
+            <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+                <thead>
+                    <tr style="background: #003366; color: #ffffff; text-align: left;">
+                        <th style="padding: 7px 10px; width: 38px; text-align: center;">#</th>
+                        <th style="padding: 7px 10px; white-space: nowrap;">Scheduled Date</th>
+                        <th style="padding: 7px 10px;">Machine</th>
+                        <th style="padding: 7px 10px;">Shift</th>
+                        <th style="padding: 7px 10px;">MR No.</th>
+                        <th style="padding: 7px 10px;">Patient Name</th>
+                        <th style="padding: 7px 10px;">Diagnosis</th>
+                        <th style="padding: 7px 10px;">Consultant</th>
+                        <th style="padding: 7px 10px; text-align: center;">Slot Type</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in sec.rows %}
+                    <tr style="border-bottom: 1px solid #e2e8f0; {% if r.is_emergency %}background: #fef2f2;{% endif %}"
+                        onmouseover="this.style.background='{% if r.is_emergency %}#fee2e2{% else %}#f8fafc{% endif %}';"
+                        onmouseout="this.style.background='{% if r.is_emergency %}#fef2f2{% else %}#ffffff{% endif %}';">
+                        <td style="padding: 6px 10px; text-align: center; color: #64748b;">{{ forloop.counter }}</td>
+                        <td style="padding: 6px 10px; font-weight: bold; color: #003366; white-space: nowrap;">
+                            {{ r.effective_date|date:"D, d-M-Y" }}
+                        </td>
+                        <td style="padding: 6px 10px; font-weight: 600;">
+                            {{ r.schedule.machine.name|default:"-" }}
+                        </td>
+                        <td style="padding: 6px 10px;">
+                            {{ r.schedule.shift.name|default:"-" }}
+                        </td>
+                        <td style="padding: 6px 10px; font-family: Consolas, monospace; font-weight: bold; color: #003366;">
+                            {{ r.patient.mr_no }}
+                        </td>
+                        <td style="padding: 6px 10px; font-weight: 600;">
+                            {{ r.patient.pt_name }}
+                        </td>
+                        <td style="padding: 6px 10px; color: #334155;">
+                            {{ r.patient.diagnosis|default:"-"|truncatechars:40 }}
+                        </td>
+                        <td style="padding: 6px 10px; color: #334155;">
+                            {{ r.patient.primary_consultant.name|default:"-" }}
+                        </td>
+                        <td style="padding: 6px 10px; text-align: center; white-space: nowrap;">
+                            {% if r.is_emergency %}
+                                <span style="background: #dc2626; color: #ffffff; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: bold; display: inline-block;"
+                                      {% if r.emergency_reason %}title="Reason: {{ r.emergency_reason }}"{% endif %}>
+                                    🚨 {{ r.tag_label|upper }}{% if r.emergency_reason %} ({{ r.emergency_reason|truncatechars:18 }}){% endif %}
+                                </span>
+                            {% else %}
+                                <span style="background: #e0f2fe; color: #0369a1; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600;">
+                                    Regular Start
+                                </span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="9" style="padding: 18px; text-align: center; color: #64748b; font-style: italic;">
+                            No scheduled patients found for this week{% if selected_machine_id %} on the selected machine{% endif %}.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endfor %}
+
+</div>
+
+<script>
+    // Preserve week selection when changing machine filter dropdown
+    document.getElementById('machineFilter').form.addEventListener('submit', function(e) {
+        var activeBtn = document.activeElement;
+        if (!activeBtn || activeBtn.name !== 'week') {
+            var hiddenWeek = document.createElement('input');
+            hiddenWeek.type = 'hidden';
+            hiddenWeek.name = 'week';
+            hiddenWeek.value = document.getElementById('activeWeekInput').value || 'all';
+            this.appendChild(hiddenWeek);
+        }
+    });
+</script>
+{% endblock %}

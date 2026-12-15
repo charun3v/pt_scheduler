@@ -18,13 +18,18 @@ from .permissions import (
     can_manage_roles,
     can_manage_lookups,
     can_manage_validation_rules,
-    can_view_pending_patients
+    can_view_pending_patients,
+    can_enter_machine_stats,
+    can_approve_machine_stats,
+    is_rtt_or_chief_rtt,
 )
 from .lookup_config import LOOKUP_CONFIG, get_lookup_model
 from .lookup_defaults import get_default_lookup_id, set_default_lookup_id, clear_default_lookup_id
 from .validators import get_or_create_field_config
 from apps.patients.models import Patient
-from apps.scheduler.models import Machine, Shift, Technique, SpecialTechnique, TreatmentSchedule, MachineMapping
+from apps.scheduler.models import (
+    Machine, Shift, Technique, SpecialTechnique, TreatmentSchedule, MachineMapping, MachineDailyStats
+)
 
 
 def login_view(request):
@@ -315,6 +320,16 @@ def dashboard_view(request):
         else:
             pending_accounts = pending_base.filter(is_hidden_from_dashboard=False).order_by('-user__date_joined')
 
+    recent_machine_stats = []
+    pending_stats_approval_count = 0
+    if can_enter_machine_stats(request.user):
+        recent_machine_stats = list(
+            MachineDailyStats.objects.select_related('machine', 'entered_by', 'approved_by')
+            .prefetch_related('shift_stats__shift', 'patient_entries')
+            .order_by('-stat_date', 'machine__display_order')[:10]
+        )
+        pending_stats_approval_count = MachineDailyStats.objects.filter(status='Pending').count()
+
     context = {
         'page_obj': page_obj,
         'query': query,
@@ -328,6 +343,8 @@ def dashboard_view(request):
         'total_pending_count': total_pending_count,
         'all_active_roles': Role.objects.filter(is_active=True).order_by('display_order') if user_is_admin else [],
         'prefixes': ['Dr.', 'Mr', 'Mrs', 'Miss'],
+        'recent_machine_stats': recent_machine_stats,
+        'pending_stats_approval_count': pending_stats_approval_count,
     }
     return render(request, 'core/dashboard.html', context)
 
@@ -801,6 +818,8 @@ def role_edit_view(request, role_id=None):
         cap_delete_records = (request.POST.get('cap_delete_records') == '1')
         cap_export_data = (request.POST.get('cap_export_data') == '1')
         cap_view_reports = (request.POST.get('cap_view_reports') == '1')
+        cap_enter_machine_stats = (request.POST.get('cap_enter_machine_stats') == '1')
+        cap_approve_machine_stats = (request.POST.get('cap_approve_machine_stats') == '1')
 
         # Admin safety lock - System Administrator (Super Role) always retains full access to all capabilities
         if not is_new and (role.role_id == 1 or role.role_name.lower() == 'admin'):
@@ -820,6 +839,8 @@ def role_edit_view(request, role_id=None):
             cap_delete_records = True
             cap_export_data = True
             cap_view_reports = True
+            cap_enter_machine_stats = True
+            cap_approve_machine_stats = True
 
         if is_new:
             new_id = (Role.objects.aggregate(Max('role_id'))['role_id__max'] or 0) + 1
@@ -844,6 +865,8 @@ def role_edit_view(request, role_id=None):
                 cap_delete_records=cap_delete_records,
                 cap_export_data=cap_export_data,
                 cap_view_reports=cap_view_reports,
+                cap_enter_machine_stats=cap_enter_machine_stats,
+                cap_approve_machine_stats=cap_approve_machine_stats,
             )
             AuditLog.objects.create(
                 user=request.user,
@@ -872,6 +895,8 @@ def role_edit_view(request, role_id=None):
             role.cap_delete_records = cap_delete_records
             role.cap_export_data = cap_export_data
             role.cap_view_reports = cap_view_reports
+            role.cap_enter_machine_stats = cap_enter_machine_stats
+            role.cap_approve_machine_stats = cap_approve_machine_stats
             role.save()
 
             AuditLog.objects.create(

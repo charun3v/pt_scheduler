@@ -212,17 +212,81 @@ def can_edit_patient(user) -> bool:
 
 
 def can_print_schedules(user) -> bool:
-    """Admin, SubAdmin, Doctors, Residents, Front Desk, Nursing, and Physics can take printouts."""
+    """Admin, SubAdmin, Chief RTT, Doctors, Residents, Front Desk, Nursing, and Physics can take printouts."""
     if not user or not user.is_authenticated:
         return False
-    if is_admin_or_subadmin(user):
+    if is_admin_or_subadmin(user) or is_chief_rtt(user):
         return True
     if is_frontdesk_nursing_or_physics(user):
         return True
+    if is_rtt(user):
+        profile = getattr(user, 'profile', None)
+        if profile and profile.role and profile.role.is_active:
+            return bool(profile.role.cap_view_reports or profile.role.cap_approve_machine_stats)
+        return False
     profile = getattr(user, 'profile', None)
     if profile and profile.role and profile.role.is_active:
         return bool(profile.role.cap_view_reports or profile.role.cap_view_patients)
     return True
+
+
+def is_chief_rtt(user) -> bool:
+    """Checks if user has Chief RTT role or approve_machine_stats capability."""
+    if not user or not user.is_authenticated:
+        return False
+    profile = getattr(user, 'profile', None)
+    if profile and profile.role and profile.role.is_active:
+        r_name = (profile.role.role_name or '').strip().lower()
+        if 'chief rtt' in r_name or 'chief technician' in r_name:
+            return True
+        if getattr(profile.role, 'cap_approve_machine_stats', False) and not is_admin_or_subadmin(user):
+            return True
+    return False
+
+
+def is_rtt(user) -> bool:
+    """Checks if user has RT Technician (RTT) role (non-Chief)."""
+    if not user or not user.is_authenticated:
+        return False
+    if is_chief_rtt(user):
+        return False
+    profile = getattr(user, 'profile', None)
+    if profile and profile.role and profile.role.is_active:
+        r_name = (profile.role.role_name or '').strip().lower()
+        if 'rtt' in r_name or 'technician' in r_name:
+            return True
+        if getattr(profile.role, 'cap_enter_machine_stats', False) and not is_admin_or_subadmin(user):
+            return True
+    return False
+
+
+def is_rtt_or_chief_rtt(user) -> bool:
+    """True for RT Technician (RTT) or Chief RTT roles."""
+    return is_rtt(user) or is_chief_rtt(user)
+
+
+def can_enter_machine_stats(user) -> bool:
+    """Admin, Chief RTT, and RT Technician (RTT) can enter daily machine treatment stats."""
+    if not user or not user.is_authenticated:
+        return False
+    if is_admin_only(user) or is_rtt_or_chief_rtt(user):
+        return True
+    profile = getattr(user, 'profile', None)
+    if profile and profile.role and profile.role.is_active:
+        return bool(getattr(profile.role, 'cap_enter_machine_stats', False))
+    return False
+
+
+def can_approve_machine_stats(user) -> bool:
+    """Only Admin and Chief RTT can approve machine stats (including bulk approval) and print reports."""
+    if not user or not user.is_authenticated:
+        return False
+    if is_admin_only(user) or is_chief_rtt(user):
+        return True
+    profile = getattr(user, 'profile', None)
+    if profile and profile.role and profile.role.is_active:
+        return bool(getattr(profile.role, 'cap_approve_machine_stats', False))
+    return False
 
 
 def can_delete_patient(user) -> bool:

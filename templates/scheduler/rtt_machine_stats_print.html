@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Daily Radiotherapy Machine Stats Printout - {{ cfg.header_line_1 }}</title>
+    <style>
+        body { font-family: Calibri, Arial, sans-serif; color: #111; margin: 18px 26px; font-size: 13px; }
+        .no-print { margin-bottom: 16px; padding: 10px 14px; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 4px; display: flex; justify-content: space-between; align-items: center; }
+        .btn { padding: 6px 14px; font-size: 13px; border: 1px solid #003366; background: #003366; color: #fff; border-radius: 4px; cursor: pointer; text-decoration: none; font-weight: bold; }
+        .btn-sec { background: #fff; color: #003366; }
+        .inst-hdr { text-align: center; border-bottom: 2px solid #003366; padding-bottom: 8px; margin-bottom: 14px; }
+        .inst-hdr h1 { margin: 0; font-size: 17px; }
+        .inst-hdr h2 { margin: 2px 0; font-size: 14px; font-weight: 600; }
+        .inst-hdr h3 { margin: 2px 0 0 0; font-size: 13px; color: #003366; }
+        .entry-card { border: 1px solid #94a3b8; border-radius: 4px; padding: 10px 12px; margin-bottom: 14px; page-break-inside: avoid; }
+        .entry-top { display: flex; justify-content: space-between; border-bottom: 1px solid #cbd5e1; padding-bottom: 5px; margin-bottom: 8px; font-weight: bold; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 8px; font-size: 12px; }
+        th, td { border: 1px solid #cbd5e1; padding: 4px 8px; text-align: left; }
+        th { background: #f1f5f9; }
+        @media print {
+            .no-print { display: none !important; }
+            body { margin: 10mm; }
+        }
+    </style>
+</head>
+<body>
+    <div class="no-print">
+        <div>
+            <strong>Daily Machine Stats Report</strong> — {{ entries|length }} day/machine record{{ entries|length|pluralize }} (Grand Total Treated: {{ grand_total_treated }})
+        </div>
+        <div style="display: flex; gap: 8px;">
+            <button type="button" class="btn" onclick="window.print();">🖨️ Print Sheet</button>
+            <a href="{% url 'rtt_machine_stats_approvals' %}" class="btn btn-sec">&larr; Back to Approvals</a>
+        </div>
+    </div>
+
+    <div class="inst-hdr">
+        <h1>{{ cfg.header_line_1 }}</h1>
+        <h2>{{ cfg.header_line_2 }}</h2>
+        <h3>Daily Radiotherapy Machine Statistics Report (RTT Log)</h3>
+    </div>
+
+    {% for stat in entries %}
+    <div class="entry-card">
+        <div class="entry-top">
+            <span>{{ stat.stat_date|date:"D, d-M-Y" }} &nbsp;|&nbsp; Machine: {{ stat.machine.name }}</span>
+            <span>
+                Total Treated: {{ stat.total_patients_treated }} &nbsp;|&nbsp;
+                {% if stat.status == 'Approved' %}
+                    ✓ Approved{% if stat.approved_by %} by {{ stat.approved_by.first_name|default:stat.approved_by.username }}{% endif %}
+                {% else %}
+                    ⏳ Pending Approval
+                {% endif %}
+            </span>
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 2fr; gap: 12px;">
+            <div>
+                <table>
+                    <thead>
+                        <tr><th>Shift</th><th style="text-align: right;">Treated</th></tr>
+                    </thead>
+                    <tbody>
+                        {% for ss in stat.shift_stats.all %}
+                        <tr><td>{{ ss.shift.name }}</td><td style="text-align: right;">{{ ss.patients_treated }}</td></tr>
+                        {% endfor %}
+                        <tr style="font-weight: bold; background: #f8fafc;">
+                            <td>Total Treated</td><td style="text-align: right;">{{ stat.total_patients_treated }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Category</th>
+                            <th>MR No.</th>
+                            <th>Patient Name</th>
+                            <th>Diagnosis</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for p in stat.new_patient_entries %}
+                        <tr>
+                            <td>New Patient{% if p.is_emergency %} <strong>(Emergency)</strong>{% endif %}</td>
+                            <td><strong>{{ p.mr_no }}</strong></td>
+                            <td>{{ p.patient_name }}</td>
+                            <td>{{ p.diagnosis|default:"-" }}</td>
+                        </tr>
+                        {% endfor %}
+                        {% for p in stat.ended_patient_entries %}
+                        <tr>
+                            <td>Treatment Ended</td>
+                            <td><strong>{{ p.mr_no }}</strong></td>
+                            <td>{{ p.patient_name }}</td>
+                            <td>{{ p.diagnosis|default:"-" }}</td>
+                        </tr>
+                        {% endfor %}
+                        {% if not stat.new_patient_entries and not stat.ended_patient_entries %}
+                        <tr><td colspan="4" style="color: #64748b; text-align: center;">No new or ended patient MR numbers recorded.</td></tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div style="font-size: 12px; color: #334155; display: flex; justify-content: space-between; border-top: 1px dashed #cbd5e1; padding-top: 5px;">
+            <span><strong>Notes:</strong> {{ stat.notes|default:"-" }}</span>
+            <span>
+                <strong>Entered by:</strong> {{ stat.entered_by.first_name|default:stat.entered_by.username|default:"-" }}
+                {% if stat.approved_by %} &nbsp;|&nbsp; <strong>Approved by:</strong> {{ stat.approved_by.first_name|default:stat.approved_by.username }}{% endif %}
+            </span>
+        </div>
+    </div>
+    {% empty %}
+    <p style="text-align: center; color: #64748b; padding: 30px;">No machine statistics records found for the selected filter.</p>
+    {% endfor %}
+
+    <div style="margin-top: 16px; font-size: 11px; color: #64748b; display: flex; justify-content: space-between;">
+        <span>Printed on {{ printed_at|date:"d-M-Y H:i" }} by {{ printed_by.first_name|default:printed_by.username }}</span>
+        <span>{{ cfg.department_signature_line }}</span>
+    </div>
+</body>
+</html>

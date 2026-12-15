@@ -27,6 +27,8 @@ class Role(models.Model):
     cap_delete_records = models.BooleanField(default=False, help_text="Can delete patient records")
     cap_export_data = models.BooleanField(default=True, help_text="Can export reports to Excel/PDF")
     cap_view_reports = models.BooleanField(default=True, help_text="Can view clinical & machine start reports")
+    cap_enter_machine_stats = models.BooleanField(default=False, help_text="Can enter daily machine treatment stats and patient lists")
+    cap_approve_machine_stats = models.BooleanField(default=False, help_text="Can approve daily machine stats (including bulk) and take printouts")
 
     class Meta:
         ordering = ['display_order', 'role_name']

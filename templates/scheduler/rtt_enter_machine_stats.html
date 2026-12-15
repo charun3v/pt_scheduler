@@ -1,0 +1,503 @@
+{% extends "base.html" %}
+
+{% block title %}Enter Machine Stats - {{ APP_TITLE }}{% endblock %}
+
+{% block content %}
+<div style="max-width: 1280px; margin: 0 auto;">
+
+    <!-- Header & Date/Machine Selector Bar -->
+    <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 14px 18px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.06);">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px;">
+            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <h2 style="margin: 0; font-size: 18px; color: #003366;">📊 Enter Machine Stats</h2>
+                {% if existing_stat %}
+                    {% if existing_stat.status == 'Approved' %}
+                        <span style="background: #dcfce7; color: #166534; border: 1px solid #86efac; padding: 2px 10px; border-radius: 12px; font-size: 11px; font-weight: bold;">
+                            ✓ Approved{% if existing_stat.approved_by %} by {{ existing_stat.approved_by.first_name|default:existing_stat.approved_by.username }}{% endif %}
+                        </span>
+                    {% else %}
+                        <span style="background: #fef3c7; color: #92400e; border: 1px solid #fde68a; padding: 2px 10px; border-radius: 12px; font-size: 11px; font-weight: bold;">
+                            ⏳ Saved (Pending Chief RTT Approval)
+                        </span>
+                    {% endif %}
+                {% else %}
+                    <span style="background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; padding: 2px 10px; border-radius: 12px; font-size: 11px; font-weight: bold;">
+                        New Daily Entry
+                    </span>
+                {% endif %}
+            </div>
+            <div style="display: flex; gap: 8px; align-items: center;">
+                <a href="{% url 'rtt_patient_list' %}" class="action-ribbon-btn" style="padding: 6px 12px; font-size: 12px;">
+                    📋 Patient List
+                </a>
+                {% if can_approve %}
+                <a href="{% url 'rtt_machine_stats_approvals' %}" class="action-ribbon-btn" style="padding: 6px 12px; font-size: 12px; background: #ecfdf5; color: #047857; border-color: #10b981; font-weight: bold;">
+                    ✅ Approvals &amp; Printouts
+                </a>
+                {% endif %}
+                <a href="{% url 'dashboard' %}" class="action-ribbon-btn" style="padding: 6px 12px; font-size: 12px;">
+                    &larr; Dashboard
+                </a>
+            </div>
+        </div>
+
+        <!-- Date & Machine Switcher (loads existing data automatically) -->
+        <form method="GET" action="{% url 'rtt_enter_machine_stats' %}" id="contextSwitcherForm"
+              style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap; border-top: 1px solid #e2e8f0; padding-top: 10px;">
+            <div style="display: flex; align-items: center; gap: 6px;">
+                <label for="switchDate" style="font-size: 12px; font-weight: bold; color: #1e293b;">Date:</label>
+                <input type="date" id="switchDate" name="date" value="{{ stat_date_str }}"
+                       onchange="this.form.submit();"
+                       style="padding: 5px 10px; font-size: 13px; border: 1px solid #94a3b8; border-radius: 4px;">
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px;">
+                <label for="switchMachine" style="font-size: 12px; font-weight: bold; color: #1e293b;">Machine:</label>
+                <select id="switchMachine" name="machine_id" onchange="this.form.submit();"
+                        style="padding: 5px 10px; font-size: 13px; border: 1px solid #94a3b8; border-radius: 4px; min-width: 190px;">
+                    {% for m in machines %}
+                        <option value="{{ m.id }}" {% if selected_machine and selected_machine.id == m.id %}selected{% endif %}>
+                            {{ m.name }} ({{ m.code }})
+                        </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div style="font-size: 11px; color: #64748b;">
+                Selecting a Date &amp; Machine loads any existing log for editing.
+            </div>
+        </form>
+    </div>
+
+    {% if is_locked_for_user %}
+    <div style="background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; padding: 10px 14px; border-radius: 6px; margin-bottom: 14px; font-size: 13px;">
+        🔒 This day's entry for <strong>{{ selected_machine.name }}</strong> ({{ stat_date|date:"d-M-Y" }}) has been <strong>Approved</strong> by Chief RTT and is locked for viewing only.
+    </div>
+    {% endif %}
+
+    <!-- Main 2-Half Form -->
+    <form method="POST" action="{% url 'rtt_enter_machine_stats' %}" id="machineStatsForm">
+        {% csrf_token %}
+        <input type="hidden" name="stat_date" value="{{ stat_date_str }}">
+        <input type="hidden" name="machine_id" value="{{ selected_machine.id|default:'' }}">
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 16px; align-items: start;">
+
+            <!-- LEFT HALF: Number of Patients Treated & Shifts + Notes -->
+            <div style="background: #ffffff; border: 2px solid #003366; border-radius: 6px; padding: 16px; box-shadow: 0 1px 4px rgba(0,0,0,0.06);">
+                <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #003366; padding-bottom: 8px; margin-bottom: 12px;">
+                    <h3 style="margin: 0; font-size: 15px; color: #003366;">⏱️ Patients Treated by Shift</h3>
+                    <span style="background: #003366; color: #ffffff; padding: 2px 10px; border-radius: 12px; font-size: 12px; font-weight: bold;">
+                        Total Treated: <span id="liveShiftTotal">0</span>
+                    </span>
+                </div>
+
+                <div id="shiftRowsContainer" style="display: flex; flex-direction: column; gap: 8px;">
+                    {% if shift_rows %}
+                        {% for sr in shift_rows %}
+                        <div class="shift-row" style="display: flex; gap: 8px; align-items: center;">
+                            <select name="shift_id" {% if is_locked_for_user %}disabled{% endif %}
+                                    style="flex: 1.3; padding: 7px 10px; font-size: 13px; border: 1px solid #94a3b8; border-radius: 4px;">
+                                <option value="">-- Select Shift --</option>
+                                {% for s in shifts %}
+                                    <option value="{{ s.id }}" {% if sr.shift_id == s.id %}selected{% endif %}>{{ s.name }}</option>
+                                {% endfor %}
+                            </select>
+                            <input type="number" name="patients_treated" min="0" value="{{ sr.patients_treated }}"
+                                   oninput="recalcShiftTotal()" placeholder="No. treated"
+                                   {% if is_locked_for_user %}readonly{% endif %}
+                                   style="flex: 1; padding: 7px 10px; font-size: 13px; border: 1px solid #94a3b8; border-radius: 4px;">
+                            {% if not is_locked_for_user %}
+                            <button type="button" onclick="removeRow(this, recalcShiftTotal)"
+                                    style="background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; border-radius: 4px; padding: 6px 10px; cursor: pointer; font-weight: bold;"
+                                    title="Remove shift row">&times;</button>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                    {% else %}
+                        <div class="shift-row" style="display: flex; gap: 8px; align-items: center;">
+                            <select name="shift_id" {% if is_locked_for_user %}disabled{% endif %}
+                                    style="flex: 1.3; padding: 7px 10px; font-size: 13px; border: 1px solid #94a3b8; border-radius: 4px;">
+                                <option value="">-- Select Shift --</option>
+                                {% for s in shifts %}
+                                    <option value="{{ s.id }}" {% if forloop.first %}selected{% endif %}>{{ s.name }}</option>
+                                {% endfor %}
+                            </select>
+                            <input type="number" name="patients_treated" min="0" value=""
+                                   oninput="recalcShiftTotal()" placeholder="No. of patients treated"
+                                   {% if is_locked_for_user %}readonly{% endif %}
+                                   style="flex: 1; padding: 7px 10px; font-size: 13px; border: 1px solid #94a3b8; border-radius: 4px;">
+                            {% if not is_locked_for_user %}
+                            <button type="button" onclick="removeRow(this, recalcShiftTotal)"
+                                    style="background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; border-radius: 4px; padding: 6px 10px; cursor: pointer; font-weight: bold;"
+                                    title="Remove shift row">&times;</button>
+                            {% endif %}
+                        </div>
+                    {% endif %}
+                </div>
+
+                {% if not is_locked_for_user %}
+                <div style="margin-top: 10px;">
+                    <button type="button" onclick="addShiftRow()" class="action-ribbon-btn"
+                            style="padding: 5px 12px; font-size: 12px; font-weight: bold; background: #e0f2fe; color: #0369a1; border-color: #7dd3fc; cursor: pointer;">
+                        + Add Shift
+                    </button>
+                </div>
+                {% endif %}
+
+                <!-- Notes for the Day -->
+                <div style="margin-top: 18px; border-top: 1px solid #e2e8f0; padding-top: 12px;">
+                    <label for="dailyNotes" style="display: block; font-size: 13px; font-weight: bold; color: #003366; margin-bottom: 6px;">
+                        📝 Notes for the Day
+                    </label>
+                    <textarea id="dailyNotes" name="notes" rows="4"
+                              {% if is_locked_for_user %}readonly{% endif %}
+                              placeholder="Enter machine downtime, calibration notes, QA remarks, or clinical observations for the day..."
+                              style="width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 13px; border: 1px solid #94a3b8; border-radius: 4px; resize: vertical;">{{ notes_val }}</textarea>
+                </div>
+            </div>
+
+            <!-- RIGHT HALF: MR Numbers for New Patients Treated & Treatment Ended Today -->
+            <div style="background: #ffffff; border: 2px solid #047857; border-radius: 6px; padding: 16px; box-shadow: 0 1px 4px rgba(0,0,0,0.06);">
+
+                <!-- Top Section: New Patients Treated (including Emergency/Vacant Slot) -->
+                <div style="margin-bottom: 18px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #047857; padding-bottom: 8px; margin-bottom: 10px;">
+                        <h3 style="margin: 0; font-size: 15px; color: #047857;">
+                            🆕 New Patients Treated (incl. Emergency / Vacant Slot)
+                        </h3>
+                    </div>
+
+                    <div id="newPatientsContainer" style="display: flex; flex-direction: column; gap: 8px;">
+                        {% if new_patient_rows %}
+                            {% for p in new_patient_rows %}
+                            <div class="mr-entry-row" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                                <input type="text" name="new_mr_no" value="{{ p.mr_no }}"
+                                       placeholder="Enter MR No."
+                                       oninput="scheduleMrLookup(this)" onchange="lookupMrNow(this)"
+                                       onkeydown="if(event.key==='Enter'){event.preventDefault(); lookupMrNow(this);}"
+                                       {% if is_locked_for_user %}readonly{% endif %}
+                                       style="width: 135px; padding: 6px 9px; font-size: 13px; font-family: Consolas, monospace; font-weight: bold; border: 1px solid #94a3b8; border-radius: 4px;">
+                                <div class="mr-confirm-box" style="flex: 1; min-width: 190px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 4px; padding: 5px 9px; font-size: 12px;">
+                                    <strong class="mr-pt-name" style="color: #166534;">{{ p.patient_name|default:"-" }}</strong>
+                                    <span class="mr-pt-diag" style="color: #475569; margin-left: 6px;">{{ p.diagnosis|default:"" }}</span>
+                                </div>
+                                <input type="hidden" name="new_is_emergency" class="emerg-hidden" value="{% if p.is_emergency %}1{% else %}0{% endif %}">
+                                <label style="display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: #b91c1c; font-weight: 600; cursor: pointer; white-space: nowrap;">
+                                    <input type="checkbox" class="emerg-cb" {% if p.is_emergency %}checked{% endif %}
+                                           {% if is_locked_for_user %}disabled{% endif %}
+                                           onchange="syncEmergHidden(this)">
+                                    Emerg
+                                </label>
+                                {% if not is_locked_for_user %}
+                                <button type="button" onclick="removeRow(this)"
+                                        style="background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; border-radius: 4px; padding: 5px 9px; cursor: pointer; font-weight: bold;"
+                                        title="Remove patient">&times;</button>
+                                {% endif %}
+                            </div>
+                            {% endfor %}
+                        {% else %}
+                            <div class="mr-entry-row" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                                <input type="text" name="new_mr_no" value=""
+                                       placeholder="Enter MR No."
+                                       oninput="scheduleMrLookup(this)" onchange="lookupMrNow(this)"
+                                       onkeydown="if(event.key==='Enter'){event.preventDefault(); lookupMrNow(this);}"
+                                       {% if is_locked_for_user %}readonly{% endif %}
+                                       style="width: 135px; padding: 6px 9px; font-size: 13px; font-family: Consolas, monospace; font-weight: bold; border: 1px solid #94a3b8; border-radius: 4px;">
+                                <div class="mr-confirm-box" style="flex: 1; min-width: 190px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 4px; padding: 5px 9px; font-size: 12px; color: #64748b;">
+                                    <strong class="mr-pt-name">Name &amp; Diagnosis will appear here</strong>
+                                    <span class="mr-pt-diag"></span>
+                                </div>
+                                <input type="hidden" name="new_is_emergency" class="emerg-hidden" value="0">
+                                <label style="display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: #b91c1c; font-weight: 600; cursor: pointer; white-space: nowrap;">
+                                    <input type="checkbox" class="emerg-cb" {% if is_locked_for_user %}disabled{% endif %} onchange="syncEmergHidden(this)">
+                                    Emerg
+                                </label>
+                                {% if not is_locked_for_user %}
+                                <button type="button" onclick="removeRow(this)"
+                                        style="background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; border-radius: 4px; padding: 5px 9px; cursor: pointer; font-weight: bold;"
+                                        title="Remove patient">&times;</button>
+                                {% endif %}
+                            </div>
+                        {% endif %}
+                    </div>
+
+                    {% if not is_locked_for_user %}
+                    <div style="margin-top: 8px;">
+                        <button type="button" onclick="addNewPatientRow()" class="action-ribbon-btn"
+                                style="padding: 5px 14px; font-size: 13px; font-weight: bold; background: #ecfdf5; color: #047857; border-color: #6ee7b7; cursor: pointer;"
+                                title="Add another new patient">
+                            + Add New Patient
+                        </button>
+                    </div>
+                    {% endif %}
+                </div>
+
+                <!-- Bottom Section: Treatment Ended on This Day -->
+                <div style="border-top: 2px solid #cbd5e1; padding-top: 14px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #b45309; padding-bottom: 8px; margin-bottom: 10px;">
+                        <h3 style="margin: 0; font-size: 15px; color: #b45309;">
+                            🏁 Treatment Ended Today (MR Numbers)
+                        </h3>
+                    </div>
+
+                    <div id="endedPatientsContainer" style="display: flex; flex-direction: column; gap: 8px;">
+                        {% if ended_patient_rows %}
+                            {% for p in ended_patient_rows %}
+                            <div class="mr-entry-row" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                                <input type="text" name="ended_mr_no" value="{{ p.mr_no }}"
+                                       placeholder="Enter MR No."
+                                       oninput="scheduleMrLookup(this)" onchange="lookupMrNow(this)"
+                                       onkeydown="if(event.key==='Enter'){event.preventDefault(); lookupMrNow(this);}"
+                                       {% if is_locked_for_user %}readonly{% endif %}
+                                       style="width: 135px; padding: 6px 9px; font-size: 13px; font-family: Consolas, monospace; font-weight: bold; border: 1px solid #94a3b8; border-radius: 4px;">
+                                <div class="mr-confirm-box" style="flex: 1; min-width: 190px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 4px; padding: 5px 9px; font-size: 12px;">
+                                    <strong class="mr-pt-name" style="color: #92400e;">{{ p.patient_name|default:"-" }}</strong>
+                                    <span class="mr-pt-diag" style="color: #475569; margin-left: 6px;">{{ p.diagnosis|default:"" }}</span>
+                                </div>
+                                {% if not is_locked_for_user %}
+                                <button type="button" onclick="removeRow(this)"
+                                        style="background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; border-radius: 4px; padding: 5px 9px; cursor: pointer; font-weight: bold;"
+                                        title="Remove patient">&times;</button>
+                                {% endif %}
+                            </div>
+                            {% endfor %}
+                        {% else %}
+                            <div class="mr-entry-row" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                                <input type="text" name="ended_mr_no" value=""
+                                       placeholder="Enter MR No."
+                                       oninput="scheduleMrLookup(this)" onchange="lookupMrNow(this)"
+                                       onkeydown="if(event.key==='Enter'){event.preventDefault(); lookupMrNow(this);}"
+                                       {% if is_locked_for_user %}readonly{% endif %}
+                                       style="width: 135px; padding: 6px 9px; font-size: 13px; font-family: Consolas, monospace; font-weight: bold; border: 1px solid #94a3b8; border-radius: 4px;">
+                                <div class="mr-confirm-box" style="flex: 1; min-width: 190px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 4px; padding: 5px 9px; font-size: 12px; color: #64748b;">
+                                    <strong class="mr-pt-name">Name &amp; Diagnosis will appear here</strong>
+                                    <span class="mr-pt-diag"></span>
+                                </div>
+                                {% if not is_locked_for_user %}
+                                <button type="button" onclick="removeRow(this)"
+                                        style="background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; border-radius: 4px; padding: 5px 9px; cursor: pointer; font-weight: bold;"
+                                        title="Remove patient">&times;</button>
+                                {% endif %}
+                            </div>
+                        {% endif %}
+                    </div>
+
+                    {% if not is_locked_for_user %}
+                    <div style="margin-top: 8px;">
+                        <button type="button" onclick="addEndedPatientRow()" class="action-ribbon-btn"
+                                style="padding: 5px 14px; font-size: 13px; font-weight: bold; background: #fffbeb; color: #b45309; border-color: #fcd34d; cursor: pointer;"
+                                title="Add another treatment ended patient">
+                            + Add Ended Patient
+                        </button>
+                    </div>
+                    {% endif %}
+                </div>
+
+            </div>
+        </div>
+
+        {% if not is_locked_for_user %}
+        <div style="margin-top: 16px; display: flex; justify-content: flex-end; gap: 10px;">
+            <button type="submit" class="action-ribbon-btn btn-highlight"
+                    style="padding: 10px 28px; font-size: 14px; font-weight: bold; cursor: pointer;">
+                💾 Save Machine Stats for {{ selected_machine.name|default:"Machine" }} ({{ stat_date|date:"d-M-Y" }})
+            </button>
+        </div>
+        {% endif %}
+    </form>
+
+</div>
+
+<!-- Hidden Shift Options Template for JS cloning -->
+<template id="shiftSelectOptionsTpl">
+    <option value="">-- Select Shift --</option>
+    {% for s in shifts %}
+        <option value="{{ s.id }}">{{ s.name }}</option>
+    {% endfor %}
+</template>
+
+<script>
+    var MR_LOOKUP_URL = "{% url 'rtt_patient_lookup_api' %}";
+
+    function recalcShiftTotal() {
+        var inputs = document.querySelectorAll('#shiftRowsContainer input[name="patients_treated"]');
+        var total = 0;
+        inputs.forEach(function(inp) {
+            var val = parseInt(inp.value, 10);
+            if (!isNaN(val) && val > 0) total += val;
+        });
+        document.getElementById('liveShiftTotal').innerText = total;
+    }
+
+    function addShiftRow() {
+        var container = document.getElementById('shiftRowsContainer');
+        var row = document.createElement('div');
+        row.className = 'shift-row';
+        row.style.cssText = 'display: flex; gap: 8px; align-items: center;';
+
+        var sel = document.createElement('select');
+        sel.name = 'shift_id';
+        sel.style.cssText = 'flex: 1.3; padding: 7px 10px; font-size: 13px; border: 1px solid #94a3b8; border-radius: 4px;';
+        sel.innerHTML = document.getElementById('shiftSelectOptionsTpl').innerHTML;
+
+        var inp = document.createElement('input');
+        inp.type = 'number';
+        inp.name = 'patients_treated';
+        inp.min = '0';
+        inp.placeholder = 'No. of patients treated';
+        inp.style.cssText = 'flex: 1; padding: 7px 10px; font-size: 13px; border: 1px solid #94a3b8; border-radius: 4px;';
+        inp.oninput = recalcShiftTotal;
+
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.innerHTML = '&times;';
+        btn.title = 'Remove shift row';
+        btn.style.cssText = 'background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; border-radius: 4px; padding: 6px 10px; cursor: pointer; font-weight: bold;';
+        btn.onclick = function() { removeRow(btn, recalcShiftTotal); };
+
+        row.appendChild(sel);
+        row.appendChild(inp);
+        row.appendChild(btn);
+        container.appendChild(row);
+    }
+
+    function addNewPatientRow() {
+        var container = document.getElementById('newPatientsContainer');
+        var row = document.createElement('div');
+        row.className = 'mr-entry-row';
+        row.style.cssText = 'display: flex; gap: 8px; align-items: center; flex-wrap: wrap;';
+        row.innerHTML = `
+            <input type="text" name="new_mr_no" value="" placeholder="Enter MR No."
+                   oninput="scheduleMrLookup(this)" onchange="lookupMrNow(this)"
+                   onkeydown="if(event.key==='Enter'){event.preventDefault(); lookupMrNow(this);}"
+                   style="width: 135px; padding: 6px 9px; font-size: 13px; font-family: Consolas, monospace; font-weight: bold; border: 1px solid #94a3b8; border-radius: 4px;">
+            <div class="mr-confirm-box" style="flex: 1; min-width: 190px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 4px; padding: 5px 9px; font-size: 12px; color: #64748b;">
+                <strong class="mr-pt-name">Name &amp; Diagnosis will appear here</strong>
+                <span class="mr-pt-diag"></span>
+            </div>
+            <input type="hidden" name="new_is_emergency" class="emerg-hidden" value="0">
+            <label style="display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: #b91c1c; font-weight: 600; cursor: pointer; white-space: nowrap;">
+                <input type="checkbox" class="emerg-cb" onchange="syncEmergHidden(this)">
+                Emerg
+            </label>
+            <button type="button" onclick="removeRow(this)"
+                    style="background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; border-radius: 4px; padding: 5px 9px; cursor: pointer; font-weight: bold;"
+                    title="Remove patient">&times;</button>
+        `;
+        container.appendChild(row);
+        row.querySelector('input[name="new_mr_no"]').focus();
+    }
+
+    function addEndedPatientRow() {
+        var container = document.getElementById('endedPatientsContainer');
+        var row = document.createElement('div');
+        row.className = 'mr-entry-row';
+        row.style.cssText = 'display: flex; gap: 8px; align-items: center; flex-wrap: wrap;';
+        row.innerHTML = `
+            <input type="text" name="ended_mr_no" value="" placeholder="Enter MR No."
+                   oninput="scheduleMrLookup(this)" onchange="lookupMrNow(this)"
+                   onkeydown="if(event.key==='Enter'){event.preventDefault(); lookupMrNow(this);}"
+                   style="width: 135px; padding: 6px 9px; font-size: 13px; font-family: Consolas, monospace; font-weight: bold; border: 1px solid #94a3b8; border-radius: 4px;">
+            <div class="mr-confirm-box" style="flex: 1; min-width: 190px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 4px; padding: 5px 9px; font-size: 12px; color: #64748b;">
+                <strong class="mr-pt-name">Name &amp; Diagnosis will appear here</strong>
+                <span class="mr-pt-diag"></span>
+            </div>
+            <button type="button" onclick="removeRow(this)"
+                    style="background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; border-radius: 4px; padding: 5px 9px; cursor: pointer; font-weight: bold;"
+                    title="Remove patient">&times;</button>
+        `;
+        container.appendChild(row);
+        row.querySelector('input[name="ended_mr_no"]').focus();
+    }
+
+    function removeRow(btn, afterFn) {
+        var row = btn.closest('.shift-row, .mr-entry-row');
+        if (!row) return;
+        var parent = row.parentElement;
+        if (parent.children.length > 1) {
+            row.remove();
+        } else {
+            row.querySelectorAll('input[type="text"], input[type="number"]').forEach(function(el) { el.value = ''; });
+            var box = row.querySelector('.mr-confirm-box');
+            if (box) {
+                box.style.background = '#f8fafc';
+                box.style.borderColor = '#cbd5e1';
+                box.querySelector('.mr-pt-name').style.color = '#64748b';
+                box.querySelector('.mr-pt-name').innerText = 'Name & Diagnosis will appear here';
+                box.querySelector('.mr-pt-diag').innerText = '';
+            }
+            var cb = row.querySelector('.emerg-cb');
+            var hid = row.querySelector('.emerg-hidden');
+            if (cb) cb.checked = false;
+            if (hid) hid.value = '0';
+        }
+        if (typeof afterFn === 'function') afterFn();
+    }
+
+    function syncEmergHidden(cb) {
+        var row = cb.closest('.mr-entry-row');
+        if (!row) return;
+        var hid = row.querySelector('.emerg-hidden');
+        if (hid) hid.value = cb.checked ? '1' : '0';
+    }
+
+    var lookupTimers = new WeakMap();
+    function scheduleMrLookup(inputEl) {
+        var prev = lookupTimers.get(inputEl);
+        if (prev) clearTimeout(prev);
+        lookupTimers.set(inputEl, setTimeout(function() {
+            lookupMrNow(inputEl);
+        }, 300));
+    }
+
+    function lookupMrNow(inputEl) {
+        var mr = (inputEl.value || '').trim();
+        var row = inputEl.closest('.mr-entry-row');
+        if (!row) return;
+        var box = row.querySelector('.mr-confirm-box');
+        var nameEl = row.querySelector('.mr-pt-name');
+        var diagEl = row.querySelector('.mr-pt-diag');
+
+        if (!mr) {
+            box.style.background = '#f8fafc';
+            box.style.borderColor = '#cbd5e1';
+            nameEl.style.color = '#64748b';
+            nameEl.innerText = 'Name & Diagnosis will appear here';
+            diagEl.innerText = '';
+            return;
+        }
+
+        fetch(MR_LOOKUP_URL + '?mr_no=' + encodeURIComponent(mr))
+            .then(function(r) { return r.json(); })
+            .then(function(data) {
+                if (data.found) {
+                    box.style.background = '#f0fdf4';
+                    box.style.borderColor = '#86efac';
+                    nameEl.style.color = '#166534';
+                    nameEl.innerText = data.pt_name;
+                    diagEl.innerText = data.diagnosis ? (' — ' + data.diagnosis) : '';
+
+                    var cb = row.querySelector('.emerg-cb');
+                    var hid = row.querySelector('.emerg-hidden');
+                    if (cb && hid && data.is_emergency) {
+                        cb.checked = true;
+                        hid.value = '1';
+                    }
+                } else {
+                    box.style.background = '#fef2f2';
+                    box.style.borderColor = '#fecaca';
+                    nameEl.style.color = '#991b1b';
+                    nameEl.innerText = 'MR Not Found';
+                    diagEl.innerText = '';
+                }
+            })
+            .catch(function() {
+                box.style.background = '#fef2f2';
+                nameEl.innerText = 'Lookup error';
+            });
+    }
+
+    document.addEventListener('DOMContentLoaded', function() {
+        recalcShiftTotal();
+    });
+</script>
+{% endblock %}

@@ -1,0 +1,255 @@
+{% extends "base.html" %}
+
+{% block title %}Approve &amp; Print Machine Stats (Chief RTT) - {{ APP_TITLE }}{% endblock %}
+
+{% block content %}
+<div style="max-width: 1280px; margin: 0 auto;">
+
+    <!-- Header & Summary Bar -->
+    <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 14px 18px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.06);">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+            <div>
+                <h2 style="margin: 0; font-size: 18px; color: #003366;">✅ Machine Stats Approval &amp; Printouts (Chief RTT)</h2>
+                <div style="font-size: 12px; color: #64748b; margin-top: 2px;">
+                    Review daily RTT submissions, bulk approve multiple days, and print or download official reports.
+                    &nbsp;|&nbsp; <strong style="color: #b45309;">Pending: {{ pending_count }}</strong>
+                    &nbsp;|&nbsp; <strong style="color: #15803d;">Approved: {{ approved_count }}</strong>
+                </div>
+            </div>
+            <div style="display: flex; gap: 8px; align-items: center;">
+                <a href="{% url 'rtt_enter_machine_stats' %}" class="action-ribbon-btn" style="padding: 6px 12px; font-size: 12px;">
+                    📊 Enter Machine Stats
+                </a>
+                <a href="{% url 'rtt_patient_list' %}" class="action-ribbon-btn" style="padding: 6px 12px; font-size: 12px;">
+                    📋 Patient List
+                </a>
+                <a href="{% url 'dashboard' %}" class="action-ribbon-btn" style="padding: 6px 12px; font-size: 12px;">
+                    &larr; Dashboard
+                </a>
+            </div>
+        </div>
+
+        <!-- Filter Form -->
+        <form method="GET" action="{% url 'rtt_machine_stats_approvals' %}"
+              style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap; border-top: 1px solid #e2e8f0; padding-top: 10px;">
+            <div style="display: flex; align-items: center; gap: 6px;">
+                <label style="font-size: 12px; font-weight: bold;">Machine:</label>
+                <select name="machine_id" style="padding: 5px 8px; font-size: 12px; border: 1px solid #94a3b8; border-radius: 4px;">
+                    <option value="">All Machines</option>
+                    {% for m in machines %}
+                        <option value="{{ m.id }}" {% if selected_machine_id == m.id %}selected{% endif %}>{{ m.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px;">
+                <label style="font-size: 12px; font-weight: bold;">Status:</label>
+                <select name="status" style="padding: 5px 8px; font-size: 12px; border: 1px solid #94a3b8; border-radius: 4px;">
+                    <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All</option>
+                    <option value="Pending" {% if status_filter == 'Pending' %}selected{% endif %}>Pending Approval</option>
+                    <option value="Approved" {% if status_filter == 'Approved' %}selected{% endif %}>Approved</option>
+                </select>
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px;">
+                <label style="font-size: 12px; font-weight: bold;">From:</label>
+                <input type="date" name="start_date" value="{{ start_date_str }}" style="padding: 4px 8px; font-size: 12px; border: 1px solid #94a3b8; border-radius: 4px;">
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px;">
+                <label style="font-size: 12px; font-weight: bold;">To:</label>
+                <input type="date" name="end_date" value="{{ end_date_str }}" style="padding: 4px 8px; font-size: 12px; border: 1px solid #94a3b8; border-radius: 4px;">
+            </div>
+            <button type="submit" class="action-ribbon-btn btn-highlight" style="padding: 5px 12px; font-size: 12px; cursor: pointer;">
+                Filter
+            </button>
+            <a href="{% url 'rtt_machine_stats_approvals' %}" class="action-ribbon-btn" style="padding: 5px 10px; font-size: 11px;">Reset</a>
+
+            <div style="flex-grow: 1;"></div>
+
+            <a href="{% url 'rtt_machine_stats_print' %}?machine_id={{ selected_machine_id|default:'' }}&status={{ status_filter }}&start_date={{ start_date_str }}&end_date={{ end_date_str }}"
+               target="_blank" class="action-ribbon-btn" style="padding: 5px 12px; font-size: 12px; font-weight: bold;">
+                🖨️ Print Report
+            </a>
+            <a href="{% url 'rtt_machine_stats_pdf' %}?machine_id={{ selected_machine_id|default:'' }}&status={{ status_filter }}&start_date={{ start_date_str }}&end_date={{ end_date_str }}"
+               class="action-ribbon-btn" style="padding: 5px 12px; font-size: 12px; font-weight: bold; background: #fee2e2; color: #991b1b; border-color: #fecaca;">
+                📄 Download PDF
+            </a>
+        </form>
+    </div>
+
+    <!-- Bulk Approval Table Form -->
+    <form method="POST" action="{% url 'rtt_machine_stats_approvals' %}" id="bulkApproveForm">
+        {% csrf_token %}
+        <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.06);">
+            <div style="background: #f0f4f8; border-bottom: 2px solid #003366; padding: 10px 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <strong style="font-size: 14px; color: #003366;">Daily Machine Stats Entries ({{ stats_list|length }})</strong>
+                    <button type="button" onclick="selectAllPending()" class="action-ribbon-btn" style="font-size: 11px; padding: 3px 8px; cursor: pointer;">
+                        Select All Pending
+                    </button>
+                </div>
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    <button type="submit" name="action" value="approve"
+                            class="action-ribbon-btn"
+                            style="padding: 6px 14px; font-size: 12px; font-weight: bold; background: #16a34a; color: #ffffff; border-color: #15803d; cursor: pointer;">
+                        ✓ Bulk Approve Selected (<span id="selectedStatCount">0</span>)
+                    </button>
+                    <button type="button" onclick="printSelectedStats(false)" class="action-ribbon-btn" style="padding: 6px 12px; font-size: 12px; cursor: pointer;">
+                        🖨️ Print Selected
+                    </button>
+                    <button type="button" onclick="printSelectedStats(true)" class="action-ribbon-btn" style="padding: 6px 12px; font-size: 12px; cursor: pointer;">
+                        📄 PDF Selected
+                    </button>
+                </div>
+            </div>
+
+            <div style="overflow-x: auto;">
+                <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+                    <thead>
+                        <tr style="background: #003366; color: #ffffff; text-align: left;">
+                            <th style="padding: 8px; width: 32px; text-align: center;">
+                                <input type="checkbox" id="cbSelectAll" onchange="toggleSelectAll(this)" style="cursor: pointer;">
+                            </th>
+                            <th style="padding: 8px; white-space: nowrap;">Date</th>
+                            <th style="padding: 8px;">Machine</th>
+                            <th style="padding: 8px;">Shifts &amp; Counts</th>
+                            <th style="padding: 8px; text-align: center;">Total Treated</th>
+                            <th style="padding: 8px;">New Patients (MR)</th>
+                            <th style="padding: 8px;">Ended (MR)</th>
+                            <th style="padding: 8px;">Notes</th>
+                            <th style="padding: 8px;">Entered By</th>
+                            <th style="padding: 8px; text-align: center;">Status</th>
+                            <th style="padding: 8px; text-align: center;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for st in stats_list %}
+                        <tr style="border-bottom: 1px solid #e2e8f0;" onmouseover="this.style.background='#f8fafc';" onmouseout="this.style.background='#ffffff';">
+                            <td style="padding: 7px 8px; text-align: center;">
+                                <input type="checkbox" name="stat_ids" value="{{ st.id }}"
+                                       class="stat-row-cb {% if st.status == 'Pending' %}pending-cb{% endif %}"
+                                       onchange="updateSelectedCount()" style="cursor: pointer;">
+                            </td>
+                            <td style="padding: 7px 8px; font-weight: bold; color: #003366; white-space: nowrap;">
+                                {{ st.stat_date|date:"d-M-Y" }}
+                            </td>
+                            <td style="padding: 7px 8px; font-weight: 600;">
+                                {{ st.machine.name }}
+                            </td>
+                            <td style="padding: 7px 8px;">
+                                {% for ss in st.shift_stats.all %}
+                                    <span style="display: inline-block; background: #f1f5f9; border: 1px solid #cbd5e1; padding: 1px 6px; border-radius: 4px; margin: 1px 2px; font-size: 11px;">
+                                        {{ ss.shift.name }}: <strong>{{ ss.patients_treated }}</strong>
+                                    </span>
+                                {% empty %}
+                                    <span style="color: #94a3b8;">-</span>
+                                {% endfor %}
+                            </td>
+                            <td style="padding: 7px 8px; text-align: center; font-weight: bold; font-size: 13px; color: #003366;">
+                                {{ st.total_patients_treated }}
+                            </td>
+                            <td style="padding: 7px 8px;">
+                                {% for p in st.new_patient_entries %}
+                                    <div style="font-size: 11px; white-space: nowrap;">
+                                        <strong>{{ p.mr_no }}</strong> ({{ p.patient_name|truncatechars:18 }})
+                                        {% if p.is_emergency %}<span style="color: #dc2626; font-weight: bold;">[Emerg]</span>{% endif %}
+                                    </div>
+                                {% empty %}
+                                    <span style="color: #94a3b8;">-</span>
+                                {% endfor %}
+                            </td>
+                            <td style="padding: 7px 8px;">
+                                {% for p in st.ended_patient_entries %}
+                                    <div style="font-size: 11px; white-space: nowrap;">
+                                        <strong>{{ p.mr_no }}</strong> ({{ p.patient_name|truncatechars:18 }})
+                                    </div>
+                                {% empty %}
+                                    <span style="color: #94a3b8;">-</span>
+                                {% endfor %}
+                            </td>
+                            <td style="padding: 7px 8px; color: #475569; max-width: 180px;">
+                                {{ st.notes|default:"-"|truncatechars:40 }}
+                            </td>
+                            <td style="padding: 7px 8px; font-size: 11px; color: #475569;">
+                                {{ st.entered_by.first_name|default:st.entered_by.username|default:"-" }}
+                            </td>
+                            <td style="padding: 7px 8px; text-align: center; white-space: nowrap;">
+                                {% if st.status == 'Approved' %}
+                                    <span style="background: #dcfce7; color: #166534; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: bold;">
+                                        ✓ Approved
+                                    </span>
+                                {% else %}
+                                    <span style="background: #fef3c7; color: #92400e; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: bold;">
+                                        ⏳ Pending
+                                    </span>
+                                {% endif %}
+                            </td>
+                            <td style="padding: 7px 8px; text-align: center; white-space: nowrap;">
+                                <div style="display: inline-flex; gap: 4px;">
+                                    {% if st.status == 'Pending' %}
+                                    <button type="submit" name="single_stat_id" value="{{ st.id }}"
+                                            class="action-ribbon-btn"
+                                            style="padding: 2px 8px; font-size: 11px; font-weight: bold; background: #16a34a; color: #fff; border-color: #15803d; cursor: pointer;">
+                                        ✓ Approve
+                                    </button>
+                                    {% endif %}
+                                    <a href="{% url 'rtt_enter_machine_stats' %}?date={{ st.stat_date|date:'Y-m-d' }}&machine_id={{ st.machine.id }}"
+                                       class="action-ribbon-btn" style="padding: 2px 7px; font-size: 11px;">
+                                        ✏️ Edit
+                                    </a>
+                                    <a href="{% url 'rtt_machine_stats_print' %}?stat_id={{ st.id }}" target="_blank"
+                                       class="action-ribbon-btn" style="padding: 2px 7px; font-size: 11px;">
+                                        🖨️
+                                    </a>
+                                    <a href="{% url 'rtt_machine_stats_pdf' %}?stat_id={{ st.id }}"
+                                       class="action-ribbon-btn" style="padding: 2px 7px; font-size: 11px;">
+                                        📄
+                                    </a>
+                                </div>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="11" style="padding: 24px; text-align: center; color: #64748b; font-style: italic;">
+                                No daily machine stats entries found matching the selected filters.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </form>
+
+</div>
+
+<script>
+    function updateSelectedCount() {
+        var cbs = document.querySelectorAll('.stat-row-cb:checked');
+        document.getElementById('selectedStatCount').innerText = cbs.length;
+    }
+
+    function toggleSelectAll(master) {
+        document.querySelectorAll('.stat-row-cb').forEach(function(cb) {
+            cb.checked = master.checked;
+        });
+        updateSelectedCount();
+    }
+
+    function selectAllPending() {
+        document.querySelectorAll('.stat-row-cb').forEach(function(cb) {
+            cb.checked = cb.classList.contains('pending-cb');
+        });
+        updateSelectedCount();
+    }
+
+    function printSelectedStats(asPdf) {
+        var checked = Array.from(document.querySelectorAll('.stat-row-cb:checked')).map(function(cb) { return cb.value; });
+        var base = asPdf ? "{% url 'rtt_machine_stats_pdf' %}" : "{% url 'rtt_machine_stats_print' %}";
+        var url = checked.length ? (base + '?stat_ids=' + encodeURIComponent(checked.join(','))) : (base + window.location.search);
+        if (asPdf) {
+            window.location.href = url;
+        } else {
+            window.open(url, '_blank');
+        }
+    }
+</script>
+{% endblock %}

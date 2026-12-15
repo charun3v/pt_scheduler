@@ -210,6 +210,28 @@
                                     <div style="font-size: 11px; color: #64748b;">Permit downloading raw clinical schedule lists and statistics to spreadsheet files.</div>
                                 </div>
                             </label>
+
+                            <!-- RTT Machine Stats Entry -->
+                            <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer;">
+                                <input type="checkbox" name="cap_enter_machine_stats" value="1"
+                                       {% if form_data %}{% if form_data.cap_enter_machine_stats == '1' %}checked{% endif %}{% elif not is_new and role.cap_enter_machine_stats %}checked{% endif %}
+                                       style="margin-top: 2px; width: 16px; height: 16px;">
+                                <div>
+                                    <div style="font-weight: 600; font-size: 12px; color: #0369a1;">Enter Daily Machine Stats (RTT)</div>
+                                    <div style="font-size: 11px; color: #64748b;">Access RTT patient list (prev/this/next week) and record shift counts, new patient starts, ended treatments, and daily notes.</div>
+                                </div>
+                            </label>
+
+                            <!-- Chief RTT Approval -->
+                            <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer;">
+                                <input type="checkbox" name="cap_approve_machine_stats" value="1"
+                                       {% if form_data %}{% if form_data.cap_approve_machine_stats == '1' %}checked{% endif %}{% elif not is_new and role.cap_approve_machine_stats %}checked{% endif %}
+                                       style="margin-top: 2px; width: 16px; height: 16px;">
+                                <div>
+                                    <div style="font-weight: 600; font-size: 12px; color: #15803d;">Approve & Print Machine Stats (Chief RTT)</div>
+                                    <div style="font-size: 11px; color: #64748b;">Review, single/bulk approve multiple days of RTT machine stats, and print/download official reports.</div>
+                                </div>
+                            </label>
                         </div>
                     </div>
 

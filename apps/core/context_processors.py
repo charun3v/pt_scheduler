@@ -17,7 +17,12 @@ from .permissions import (
     can_print_schedules,
     is_frontdesk_nursing_or_physics,
     is_frontdesk_or_nursing,
-    can_view_pending_patients
+    can_view_pending_patients,
+    is_rtt,
+    is_chief_rtt,
+    is_rtt_or_chief_rtt,
+    can_enter_machine_stats,
+    can_approve_machine_stats,
 )
 
 def role_permissions(request):
@@ -53,4 +58,9 @@ def role_permissions(request):
         'CAN_VIEW_PENDING_PATIENTS': can_view_pending_patients(request.user),
         'IS_FRONTDESK_NURSING_PHYSICS': is_frontdesk_nursing_or_physics(request.user),
         'IS_FRONTDESK_OR_NURSING': is_frontdesk_or_nursing(request.user),
+        'IS_RTT': is_rtt(request.user),
+        'IS_CHIEF_RTT': is_chief_rtt(request.user),
+        'IS_RTT_OR_CHIEF_RTT': is_rtt_or_chief_rtt(request.user),
+        'CAN_ENTER_MACHINE_STATS': can_enter_machine_stats(request.user),
+        'CAN_APPROVE_MACHINE_STATS': can_approve_machine_stats(request.user),
     }

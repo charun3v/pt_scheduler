@@ -65,53 +65,72 @@
     {% if user.is_authenticated %}
     <nav class="access-toolbar" style="display: flex; gap: 6px; padding: 6px 12px; background: var(--ms-toolbar-bg); border-bottom: 1px solid var(--ms-border); flex-wrap: wrap; align-items: center;">
         <a href="{% url 'dashboard' %}" class="action-ribbon-btn">🏠 Dashboard</a>
-        <a href="{% url 'patient_register' %}" class="action-ribbon-btn btn-highlight">➕ Register Patient</a>
-        <a href="{% url 'patient_search' %}" class="action-ribbon-btn">🔍 Search Patients</a>
-        {% if CAN_VIEW_PENDING_PATIENTS %}
-        <a href="{% url 'unscheduled_patients' %}" class="action-ribbon-btn">⏳ Unscheduled Queue</a>
-        <a href="{% url 'pending_starts_report' %}" class="action-ribbon-btn">📋 Start Dates Pending</a>
-        {% endif %}
-        <a href="{% url 'machine_daily_list' %}" class="action-ribbon-btn">⚡ Machine Schedules</a>
-        <a href="{% url 'brachy_calendar' %}" class="action-ribbon-btn" style="background: #eef2ff; color: #3730a3; border-color: #c7d2fe; font-weight: bold;">☢️ Brachy Calendar</a>
-        {% if IS_ADMIN_ONLY %}
-        <a href="{% url 'consultant_stats' %}" class="action-ribbon-btn">📊 Consultant Stats</a>
-        <a href="{% url 'unit_stats' %}" class="action-ribbon-btn">🏥 Unit Stats</a>
-        <a href="{% url 'simulation_report' %}" class="action-ribbon-btn">🔬 Simulation Stats</a>
-        {% endif %}
-        <a href="{% url 'emergency_slots_report' %}" class="action-ribbon-btn" style="color: #b22222; font-weight: bold;">🚨 Emergency Slots</a>
 
-        {% if CAN_MANUAL_SCHEDULE %}
-        <a href="{% url 'manual_schedule_grid' %}" target="_blank" class="action-ribbon-btn" style="color: #107c41; font-weight: bold; border-color: #107c41;" title="Teletherapy Treatment Schedule Worksheet - Excel Spreadsheet View (Opened in New Tab)">📊 Teletherapy Grid (Excel) ↗</a>
-        {% endif %}
+        {% if IS_RTT_OR_CHIEF_RTT and not IS_ADMIN_OR_SUBADMIN %}
+            <a href="{% url 'rtt_patient_list' %}" class="action-ribbon-btn btn-highlight">📋 Patient List</a>
+            <a href="{% url 'rtt_enter_machine_stats' %}" class="action-ribbon-btn" style="background: #ecfdf5; color: #047857; border-color: #10b981; font-weight: bold;">📊 Enter Machine Stats</a>
+            {% if CAN_APPROVE_MACHINE_STATS %}
+            <a href="{% url 'rtt_machine_stats_approvals' %}" class="action-ribbon-btn" style="background: #fffbeb; color: #b45309; border-color: #fcd34d; font-weight: bold;">✅ Approve &amp; Print Stats</a>
+            <a href="{% url 'machine_daily_list' %}" class="action-ribbon-btn">⚡ Machine Schedules</a>
+            {% endif %}
+            <a href="{% url 'patient_search' %}" class="action-ribbon-btn">🔍 Search Patients</a>
+        {% else %}
+            <a href="{% url 'patient_register' %}" class="action-ribbon-btn btn-highlight">➕ Register Patient</a>
+            <a href="{% url 'patient_search' %}" class="action-ribbon-btn">🔍 Search Patients</a>
+            {% if CAN_VIEW_PENDING_PATIENTS %}
+            <a href="{% url 'unscheduled_patients' %}" class="action-ribbon-btn">⏳ Unscheduled Queue</a>
+            <a href="{% url 'pending_starts_report' %}" class="action-ribbon-btn">📋 Start Dates Pending</a>
+            {% endif %}
+            <a href="{% url 'machine_daily_list' %}" class="action-ribbon-btn">⚡ Machine Schedules</a>
+            <a href="{% url 'brachy_calendar' %}" class="action-ribbon-btn" style="background: #eef2ff; color: #3730a3; border-color: #c7d2fe; font-weight: bold;">☢️ Brachy Calendar</a>
+            {% if IS_ADMIN_ONLY %}
+            <a href="{% url 'consultant_stats' %}" class="action-ribbon-btn">📊 Consultant Stats</a>
+            <a href="{% url 'unit_stats' %}" class="action-ribbon-btn">🏥 Unit Stats</a>
+            <a href="{% url 'simulation_report' %}" class="action-ribbon-btn">🔬 Simulation Stats</a>
+            {% endif %}
+            <a href="{% url 'emergency_slots_report' %}" class="action-ribbon-btn" style="color: #b22222; font-weight: bold;">🚨 Emergency Slots</a>
 
-        {% if IS_ADMIN_OR_SUBADMIN %}
-        <span style="color: #888; margin: 0 4px;">|</span>
-        <a href="{% url 'machine_mappings' %}" class="action-ribbon-btn" style="color: #003366; font-weight: bold;" title="Configure Machine-Shift-Technique Mappings & Quotas">⚙️ Machine Mappings</a>
-        <a href="{% url 'holiday_manager' %}" class="action-ribbon-btn" style="color: #003366; font-weight: bold;" title="Configure Hospital Holidays (Excludes from Auto-Scheduling)">📅 Holidays</a>
-        {% endif %}
+            {% if CAN_ENTER_MACHINE_STATS %}
+            <a href="{% url 'rtt_patient_list' %}" class="action-ribbon-btn" style="color: #0369a1; font-weight: bold;">📋 RTT Patient List</a>
+            <a href="{% url 'rtt_enter_machine_stats' %}" class="action-ribbon-btn" style="color: #047857; font-weight: bold;">📊 Machine Stats</a>
+            {% endif %}
+            {% if CAN_APPROVE_MACHINE_STATS %}
+            <a href="{% url 'rtt_machine_stats_approvals' %}" class="action-ribbon-btn" style="color: #b45309; font-weight: bold;">✅ Approve Stats</a>
+            {% endif %}
 
-        {% if CAN_MANAGE_USERS %}
-        <a href="{% url 'user_list' %}" class="action-ribbon-btn" style="color: #003366; font-weight: bold;">👥 Users</a>
-        {% endif %}
+            {% if CAN_MANUAL_SCHEDULE %}
+            <a href="{% url 'manual_schedule_grid' %}" target="_blank" class="action-ribbon-btn" style="color: #107c41; font-weight: bold; border-color: #107c41;" title="Teletherapy Treatment Schedule Worksheet - Excel Spreadsheet View (Opened in New Tab)">📊 Teletherapy Grid (Excel) ↗</a>
+            {% endif %}
 
-        {% if CAN_MANAGE_ROLES %}
-        <a href="{% url 'role_dashboard' %}" class="action-ribbon-btn" style="color: #003366; font-weight: bold;">🛡️ Roles</a>
-        {% endif %}
+            {% if IS_ADMIN_OR_SUBADMIN %}
+            <span style="color: #888; margin: 0 4px;">|</span>
+            <a href="{% url 'machine_mappings' %}" class="action-ribbon-btn" style="color: #003366; font-weight: bold;" title="Configure Machine-Shift-Technique Mappings & Quotas">⚙️ Machine Mappings</a>
+            <a href="{% url 'holiday_manager' %}" class="action-ribbon-btn" style="color: #003366; font-weight: bold;" title="Configure Hospital Holidays (Excludes from Auto-Scheduling)">📅 Holidays</a>
+            {% endif %}
 
-        {% if CAN_MANAGE_LOOKUPS %}
-        <a href="{% url 'lookup_manager' 'machine' %}" class="action-ribbon-btn" style="color: #003366; font-weight: bold;" title="Clinical Dropdown Options & Reference Tables">🗄️ Reference Lookups</a>
-        {% endif %}
+            {% if CAN_MANAGE_USERS %}
+            <a href="{% url 'user_list' %}" class="action-ribbon-btn" style="color: #003366; font-weight: bold;">👥 Users</a>
+            {% endif %}
 
-        {% if CAN_MANAGE_VALIDATION_RULES %}
-        <a href="{% url 'validation_config' %}" class="action-ribbon-btn" style="color: #003366; font-weight: bold;" title="Configure Character Length and Format Validation Rules">🔒 Field Validations</a>
-        {% endif %}
+            {% if CAN_MANAGE_ROLES %}
+            <a href="{% url 'role_dashboard' %}" class="action-ribbon-btn" style="color: #003366; font-weight: bold;">🛡️ Roles</a>
+            {% endif %}
 
-        {% if IS_ADMIN_ONLY %}
-        <a href="{% url 'print_template_settings' %}" class="action-ribbon-btn" style="color: #003366; font-weight: bold;" title="Configure Printout Header, Text & Layout (Admin Only)">🖨️ Print Layout & Texts</a>
-        <a href="{% url 'audit_log_report' %}" class="action-ribbon-btn" style="color: #8b0000; font-weight: bold;" title="System Security & Clinical Audit Trail (Admin Only)">📋 Audit Logs</a>
-        <span style="color: #cbd5e1; margin: 0 4px;">|</span>
-        <a href="javascript:void(0)" onclick="openTeletherapyImportModal()" class="action-ribbon-btn" style="color: #047857; font-weight: bold; border-color: #10b981; background: #ecfdf5;" title="Import Teletherapy Data from Excel / CSV (Admin Only)">📥 Import Data</a>
-        <a href="javascript:void(0)" onclick="openExportDataModal()" class="action-ribbon-btn" style="color: #0369a1; font-weight: bold; border-color: #0284c7; background: #f0f9ff;" title="Export Teletherapy Data to Excel (.xlsx) with Data Dictionary (Admin Only)">📤 Export Data</a>
+            {% if CAN_MANAGE_LOOKUPS %}
+            <a href="{% url 'lookup_manager' 'machine' %}" class="action-ribbon-btn" style="color: #003366; font-weight: bold;" title="Clinical Dropdown Options & Reference Tables">🗄️ Reference Lookups</a>
+            {% endif %}
+
+            {% if CAN_MANAGE_VALIDATION_RULES %}
+            <a href="{% url 'validation_config' %}" class="action-ribbon-btn" style="color: #003366; font-weight: bold;" title="Configure Character Length and Format Validation Rules">🔒 Field Validations</a>
+            {% endif %}
+
+            {% if IS_ADMIN_ONLY %}
+            <a href="{% url 'print_template_settings' %}" class="action-ribbon-btn" style="color: #003366; font-weight: bold;" title="Configure Printout Header, Text & Layout (Admin Only)">🖨️ Print Layout & Texts</a>
+            <a href="{% url 'audit_log_report' %}" class="action-ribbon-btn" style="color: #8b0000; font-weight: bold;" title="System Security & Clinical Audit Trail (Admin Only)">📋 Audit Logs</a>
+            <span style="color: #cbd5e1; margin: 0 4px;">|</span>
+            <a href="javascript:void(0)" onclick="openTeletherapyImportModal()" class="action-ribbon-btn" style="color: #047857; font-weight: bold; border-color: #10b981; background: #ecfdf5;" title="Import Teletherapy Data from Excel / CSV (Admin Only)">📥 Import Data</a>
+            <a href="javascript:void(0)" onclick="openExportDataModal()" class="action-ribbon-btn" style="color: #0369a1; font-weight: bold; border-color: #0284c7; background: #f0f9ff;" title="Export Teletherapy Data to Excel (.xlsx) with Data Dictionary (Admin Only)">📤 Export Data</a>
+            {% endif %}
         {% endif %}
 
         <div style="flex-grow: 1;"></div>

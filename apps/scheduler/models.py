@@ -570,3 +570,83 @@ class EmergencyReason(models.Model):
     def __str__(self):
         return self.name
 
+
+class MachineDailyStats(models.Model):
+    """Daily Radiotherapy Machine Treatment Statistics entered by RTT and approved by Chief RTT."""
+    STATUS_CHOICES = [
+        ('Pending', 'Pending Approval'),
+        ('Approved', 'Approved'),
+    ]
+
+    stat_date = models.DateField(db_index=True, verbose_name="Stats Date")
+    machine = models.ForeignKey(Machine, on_delete=models.CASCADE, related_name='daily_stats')
+    notes = models.TextField(blank=True, default='', verbose_name="Notes for the Day")
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='Pending', db_index=True)
+
+    entered_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='entered_machine_stats')
+    entered_at = models.DateTimeField(default=timezone.now)
+    updated_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='updated_machine_stats')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    approved_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='approved_machine_stats')
+    approved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        unique_together = ('stat_date', 'machine')
+        ordering = ['-stat_date', 'machine__display_order', 'machine__name']
+        verbose_name = "Machine Daily Stat"
+        verbose_name_plural = "Machine Daily Stats"
+
+    def __str__(self):
+        return f"{self.machine.name} - {self.stat_date.strftime('%d-%b-%Y')} ({self.status})"
+
+    @property
+    def total_patients_treated(self):
+        return sum(s.patients_treated for s in self.shift_stats.all())
+
+    @property
+    def new_patient_entries(self):
+        return self.patient_entries.filter(entry_type='new_patient').order_by('id')
+
+    @property
+    def ended_patient_entries(self):
+        return self.patient_entries.filter(entry_type='treatment_ended').order_by('id')
+
+
+class MachineDailyShiftStat(models.Model):
+    """Patients treated count per shift for a MachineDailyStats entry."""
+    daily_stat = models.ForeignKey(MachineDailyStats, on_delete=models.CASCADE, related_name='shift_stats')
+    shift = models.ForeignKey(Shift, on_delete=models.CASCADE)
+    patients_treated = models.PositiveIntegerField(default=0, verbose_name="Number of Patients Treated")
+
+    class Meta:
+        unique_together = ('daily_stat', 'shift')
+        ordering = ['shift__display_order', 'shift__name']
+
+    def __str__(self):
+        return f"{self.daily_stat} | {self.shift.name}: {self.patients_treated}"
+
+
+class MachineDailyPatientEntry(models.Model):
+    """Patient MR numbers recorded under New Patients Treated or Treatment Ended for a day."""
+    ENTRY_TYPE_CHOICES = [
+        ('new_patient', 'New Patient Treated'),
+        ('treatment_ended', 'Treatment Ended'),
+    ]
+
+    daily_stat = models.ForeignKey(MachineDailyStats, on_delete=models.CASCADE, related_name='patient_entries')
+    entry_type = models.CharField(max_length=20, choices=ENTRY_TYPE_CHOICES, db_index=True)
+    patient = models.ForeignKey(Patient, null=True, blank=True, on_delete=models.SET_NULL, related_name='machine_daily_entries')
+    mr_no = models.CharField(max_length=50, verbose_name="MR Number")
+    patient_name = models.CharField(max_length=200, blank=True, default='', verbose_name="Patient Name")
+    diagnosis = models.CharField(max_length=255, blank=True, default='', verbose_name="Diagnosis")
+    is_emergency = models.BooleanField(default=False, verbose_name="Emergency / Vacant Slot")
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ['entry_type', 'id']
+
+    def __str__(self):
+        return f"{self.get_entry_type_display()}: {self.mr_no} - {self.patient_name}"
+
+
