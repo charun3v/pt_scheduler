@@ -6473,7 +6473,9 @@ def run_tests():
     resp_ms_get = c_rtt.get(f'/scheduler/rtt/machine-stats/?date={day1.isoformat()}&machine_id={m1.id}')
     assert resp_ms_get.status_code == 200
     ms_html = resp_ms_get.content.decode('utf-8')
-    assert 'Patients Treated by Shift' in ms_html
+    assert 'Patients treated per shift (including new cases)' in ms_html
+    assert 'Selected Machine' in ms_html
+    assert 'Selected Date' in ms_html
     assert 'New Patients Treated' in ms_html
     assert 'Treatment Ended Today' in ms_html
     assert 'Notes for the Day' in ms_html
@@ -6564,6 +6566,76 @@ def run_tests():
     rtt_u.delete()
     chief_u.delete()
     print("✓ Test 63 Passed: RT Technician (RTT) & Chief RTT roles, week/machine Patient List, 2-half Machine Stats, live MR lookup, bulk multi-day approval, and print/PDF verified.")
+
+    # 64. Test Consultant Machine Stats Spreadsheet UI (Machines Header, Shifts Subheader, Dates Column, Treated/New Cases Cells, Legend)
+    print("\n--- Test 64: Consultant Machine Stats Spreadsheet & Inclusive Heading ---")
+    cons_role = Role.objects.get(role_id=3)
+    User.objects.filter(username='test_cons_64').delete()
+    cons_u = User.objects.create_user(username='test_cons_64', first_name='Dr. Cons64', password='pass_cons_64', is_active=True)
+    UserProfile.objects.create(user=cons_u, role=cons_role, is_approved=True)
+
+    # Create sample machine stat with treated & new cases per shift
+    test_dt64 = date.today()
+    MachineDailyStats.objects.filter(stat_date=test_dt64, machine=m1).delete()
+    Patient.objects.filter(mr_no=9999641).delete()
+    pt64 = Patient.objects.create(mr_no=9999641, pt_name='SPREADSHEET TEST PT', age=55, sex='M', diagnosis='CA ORAL CAVITY', primary_consultant=cons_1)
+    TreatmentSchedule.objects.create(
+        patient=pt64, treatment_type='Teletherapy', machine=m1, shift=s1,
+        date_of_start=test_dt64, status='Scheduled', created_by=admin_user
+    )
+
+    # Save machine stats via RTT endpoint with shift-linked new case
+    c_admin_64 = Client()
+    c_admin_64.force_login(admin_user)
+    resp_save64 = c_admin_64.post('/scheduler/rtt/machine-stats/', {
+        'stat_date': test_dt64.isoformat(),
+        'machine_id': str(m1.id),
+        'shift_id': [str(s1.id)],
+        'patients_treated': ['27'],
+        'new_mr_no': ['9999641'],
+        'new_shift_id': [str(s1.id)],
+        'new_is_emergency': ['0'],
+        'ended_mr_no': [],
+        'notes': 'Spreadsheet verify note',
+    }, follow=True)
+    assert resp_save64.status_code == 200
+    st64 = MachineDailyStats.objects.get(stat_date=test_dt64, machine=m1)
+    assert st64.new_patient_entries.first().shift == s1
+
+    # Consultant views dashboard -> sees Machine Stats link in navbar
+    c_cons = Client()
+    c_cons.force_login(cons_u)
+    resp_cons_dash = c_cons.get('/dashboard/')
+    assert resp_cons_dash.status_code == 200
+    assert '/scheduler/rtt/machine-stats/summary/' in resp_cons_dash.content.decode('utf-8')
+
+    # Consultant opens Machine Stats Spreadsheet
+    resp_sheet = c_cons.get(f'/scheduler/rtt/machine-stats/summary/?start_date={test_dt64.isoformat()}&end_date={test_dt64.isoformat()}')
+    assert resp_sheet.status_code == 200
+    sheet_html = resp_sheet.content.decode('utf-8')
+    assert 'Daily Machine Stats Spreadsheet' in sheet_html
+    assert 'Legend:' in sheet_html
+    assert 'Patients Treated / New Cases' in sheet_html
+    assert m1.name in sheet_html
+    assert s1.name in sheet_html
+    assert test_dt64.strftime('%d-%b-%Y') in sheet_html
+    assert '27 / 1' in sheet_html, "Spreadsheet cell must display 'Patients Treated / New Cases' (27 / 1)"
+
+    # Security: Front Desk cannot open summary spreadsheet
+    fd_role_64 = Role.objects.get(role_name='Front Desk')
+    User.objects.filter(username='test_fd_64').delete()
+    fd_u64 = User.objects.create_user(username='test_fd_64', password='pass_fd_64', is_active=True)
+    UserProfile.objects.create(user=fd_u64, role=fd_role_64, is_approved=True)
+    c_fd64 = Client()
+    c_fd64.force_login(fd_u64)
+    assert c_fd64.get('/scheduler/rtt/machine-stats/summary/').status_code == 302
+
+    # Cleanup
+    st64.delete()
+    pt64.delete()
+    cons_u.delete()
+    fd_u64.delete()
+    print("✓ Test 64 Passed: Consultant Machine Stats spreadsheet UI, legend, Machine/Shift double-row headers, Dates column, and Treated/New cell format verified.")
 
     print("\n==================================================")
     print("ALL RADIOTHERAPY SCHEDULER TESTS PASSED (100% GREEN)!")

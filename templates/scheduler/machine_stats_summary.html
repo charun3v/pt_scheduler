@@ -1,0 +1,199 @@
+{% extends "base.html" %}
+
+{% block title %}Machine Stats Spreadsheet - {{ APP_TITLE }}{% endblock %}
+
+{% block extra_head %}
+<style>
+    .stats-sheet-wrap {
+        overflow-x: auto;
+        border: 1px solid #94a3b8;
+        border-radius: 4px;
+        background: #ffffff;
+    }
+    .stats-sheet {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+        font-family: Calibri, "Segoe UI", Arial, sans-serif;
+    }
+    .stats-sheet th,
+    .stats-sheet td {
+        border: 1px solid #cbd5e1;
+        padding: 5px 8px;
+        text-align: center;
+        white-space: nowrap;
+    }
+    .stats-sheet thead tr.mach-hdr th {
+        background: #003366;
+        color: #ffffff;
+        font-weight: 700;
+        font-size: 12px;
+        border-color: #1e40af;
+    }
+    .stats-sheet thead tr.shift-hdr th {
+        background: #e2e8f0;
+        color: #0f172a;
+        font-weight: 700;
+        font-size: 11px;
+    }
+    .stats-sheet th.sticky-col,
+    .stats-sheet td.sticky-col {
+        position: sticky;
+        left: 0;
+        z-index: 2;
+        text-align: left;
+        font-weight: 700;
+        background: #f8fafc;
+        color: #003366;
+        border-right: 2px solid #94a3b8;
+    }
+    .stats-sheet thead tr.mach-hdr th.sticky-col {
+        background: #002244;
+        color: #ffffff;
+        z-index: 3;
+    }
+    .stats-sheet tbody tr:hover td:not(.sticky-col) {
+        background: #eff6ff;
+    }
+    .stats-sheet tfoot td {
+        background: #f1f5f9;
+        font-weight: 800;
+        color: #003366;
+        border-top: 2px solid #003366;
+    }
+    .cell-val {
+        font-family: Consolas, "Courier New", monospace;
+        font-weight: 700;
+        color: #0f172a;
+    }
+    .cell-empty {
+        color: #94a3b8;
+    }
+    @media print {
+        .access-app-header, .access-toolbar, .no-print { display: none !important; }
+        body { background: #fff !important; }
+        .stats-sheet-wrap { overflow: visible !important; border: none !important; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div style="max-width: 1440px; margin: 0 auto;">
+
+    <!-- Header & Date Filters -->
+    <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 14px 18px; margin-bottom: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.06);">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px;">
+            <div>
+                <h2 style="margin: 0; font-size: 18px; color: #003366;">📈 Daily Machine Stats Spreadsheet</h2>
+                <div style="font-size: 12px; color: #64748b; margin-top: 2px;">
+                    Machine-wise and Shift-wise overview across dates ({{ total_entries_found }} machine-day log{{ total_entries_found|pluralize }} recorded in range)
+                </div>
+            </div>
+            <div class="no-print" style="display: flex; gap: 8px; align-items: center;">
+                <button type="button" onclick="window.print();" class="action-ribbon-btn" style="padding: 6px 12px; font-size: 12px; font-weight: bold; cursor: pointer;">
+                    🖨️ Print Sheet
+                </button>
+                {% if CAN_ENTER_MACHINE_STATS %}
+                <a href="{% url 'rtt_enter_machine_stats' %}" class="action-ribbon-btn" style="padding: 6px 12px; font-size: 12px; background: #ecfdf5; color: #047857; border-color: #10b981; font-weight: bold;">
+                    📊 Enter Machine Stats
+                </a>
+                {% endif %}
+                <a href="{% url 'dashboard' %}" class="action-ribbon-btn" style="padding: 6px 12px; font-size: 12px;">
+                    &larr; Dashboard
+                </a>
+            </div>
+        </div>
+
+        <!-- Legend & Filter Row -->
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; border-top: 1px solid #e2e8f0; padding-top: 10px;">
+            <!-- Legend Box -->
+            <div style="background: #fffbeb; border: 1px solid #fcd34d; border-radius: 4px; padding: 6px 12px; font-size: 12px; color: #78350f; display: flex; align-items: center; gap: 8px;">
+                <strong>Legend:</strong>
+                <span>Each cell shows</span>
+                <span style="background: #ffffff; border: 1px solid #94a3b8; border-radius: 3px; padding: 1px 8px; font-family: Consolas, monospace; font-weight: 700; color: #003366;">
+                    Patients Treated / New Cases
+                </span>
+                <span style="color: #92400e;">(Patients Treated includes New Cases; <code>-</code> = no entry)</span>
+            </div>
+
+            <!-- Date Range & Approval Filter -->
+            <form method="GET" action="{% url 'machine_stats_summary' %}" class="no-print" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                <label style="font-size: 12px; font-weight: bold;">From:</label>
+                <input type="date" name="start_date" value="{{ start_date_str }}" style="padding: 4px 8px; font-size: 12px; border: 1px solid #94a3b8; border-radius: 4px;">
+                <label style="font-size: 12px; font-weight: bold;">To:</label>
+                <input type="date" name="end_date" value="{{ end_date_str }}" style="padding: 4px 8px; font-size: 12px; border: 1px solid #94a3b8; border-radius: 4px;">
+                <label style="font-size: 12px; font-weight: bold;">Status:</label>
+                <select name="status" style="padding: 4px 8px; font-size: 12px; border: 1px solid #94a3b8; border-radius: 4px;">
+                    <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All (Approved &amp; Pending)</option>
+                    <option value="Approved" {% if status_filter == 'Approved' %}selected{% endif %}>Approved Only</option>
+                    <option value="Pending" {% if status_filter == 'Pending' %}selected{% endif %}>Pending Only</option>
+                </select>
+                <button type="submit" class="action-ribbon-btn btn-highlight" style="padding: 5px 12px; font-size: 12px; cursor: pointer;">Apply</button>
+                <a href="{% url 'machine_stats_summary' %}" class="action-ribbon-btn" style="padding: 5px 10px; font-size: 11px;">Reset</a>
+            </form>
+        </div>
+    </div>
+
+    <!-- Spreadsheet Table -->
+    <div class="stats-sheet-wrap">
+        <table class="stats-sheet" id="machineStatsSpreadsheet">
+            <thead>
+                <!-- Row 1: Machine Names -->
+                <tr class="mach-hdr">
+                    <th rowspan="2" class="sticky-col" style="min-width: 115px;">Date</th>
+                    {% for mh in machine_headers %}
+                        <th colspan="{{ mh.colspan }}" title="{{ mh.machine.name }}">
+                            {{ mh.machine.name }}
+                        </th>
+                    {% endfor %}
+                </tr>
+                <!-- Row 2: Shifts -->
+                <tr class="shift-hdr">
+                    {% for mh in machine_headers %}
+                        {% for sh in mh.shifts %}
+                            <th>{{ sh.name }}</th>
+                        {% endfor %}
+                    {% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in date_rows %}
+                <tr>
+                    <td class="sticky-col">{{ row.date|date:"D, d-M-Y" }}</td>
+                    {% for c in row.cells %}
+                        <td>
+                            {% if c.has_data %}
+                                <span class="cell-val" title="Treated: {{ c.treated }} (incl. {{ c.new_cases }} new)">{{ c.display }}</span>
+                            {% else %}
+                                <span class="cell-empty">-</span>
+                            {% endif %}
+                        </td>
+                    {% endfor %}
+                </tr>
+                {% empty %}
+                <tr>
+                    <td colspan="30" style="padding: 24px; text-align: center; color: #64748b;">No dates in range.</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+            {% if date_rows %}
+            <tfoot>
+                <tr>
+                    <td class="sticky-col">Total (Treated / New)</td>
+                    {% for tc in total_cells %}
+                        <td>
+                            {% if tc.treated > 0 or tc.new_cases > 0 %}
+                                <span class="cell-val">{{ tc.display }}</span>
+                            {% else %}
+                                <span class="cell-empty">0 / 0</span>
+                            {% endif %}
+                        </td>
+                    {% endfor %}
+                </tr>
+            </tfoot>
+            {% endif %}
+        </table>
+    </div>
+
+</div>
+{% endblock %}

@@ -637,6 +637,7 @@ class MachineDailyPatientEntry(models.Model):
     daily_stat = models.ForeignKey(MachineDailyStats, on_delete=models.CASCADE, related_name='patient_entries')
     entry_type = models.CharField(max_length=20, choices=ENTRY_TYPE_CHOICES, db_index=True)
     patient = models.ForeignKey(Patient, null=True, blank=True, on_delete=models.SET_NULL, related_name='machine_daily_entries')
+    shift = models.ForeignKey(Shift, null=True, blank=True, on_delete=models.SET_NULL, verbose_name="Shift")
     mr_no = models.CharField(max_length=50, verbose_name="MR Number")
     patient_name = models.CharField(max_length=200, blank=True, default='', verbose_name="Patient Name")
     diagnosis = models.CharField(max_length=255, blank=True, default='', verbose_name="Diagnosis")

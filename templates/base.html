@@ -71,6 +71,7 @@
             <a href="{% url 'rtt_enter_machine_stats' %}" class="action-ribbon-btn" style="background: #ecfdf5; color: #047857; border-color: #10b981; font-weight: bold;">📊 Enter Machine Stats</a>
             {% if CAN_APPROVE_MACHINE_STATS %}
             <a href="{% url 'rtt_machine_stats_approvals' %}" class="action-ribbon-btn" style="background: #fffbeb; color: #b45309; border-color: #fcd34d; font-weight: bold;">✅ Approve &amp; Print Stats</a>
+            <a href="{% url 'machine_stats_summary' %}" class="action-ribbon-btn" style="color: #0369a1; font-weight: bold;">📈 Machine Stats</a>
             <a href="{% url 'machine_daily_list' %}" class="action-ribbon-btn">⚡ Machine Schedules</a>
             {% endif %}
             <a href="{% url 'patient_search' %}" class="action-ribbon-btn">🔍 Search Patients</a>
@@ -90,9 +91,12 @@
             {% endif %}
             <a href="{% url 'emergency_slots_report' %}" class="action-ribbon-btn" style="color: #b22222; font-weight: bold;">🚨 Emergency Slots</a>
 
+            {% if CAN_VIEW_MACHINE_STATS_SUMMARY %}
+            <a href="{% url 'machine_stats_summary' %}" class="action-ribbon-btn" style="color: #0369a1; font-weight: bold;" title="Machine Stats Spreadsheet (Patients Treated / New Cases)">📈 Machine Stats</a>
+            {% endif %}
             {% if CAN_ENTER_MACHINE_STATS %}
             <a href="{% url 'rtt_patient_list' %}" class="action-ribbon-btn" style="color: #0369a1; font-weight: bold;">📋 RTT Patient List</a>
-            <a href="{% url 'rtt_enter_machine_stats' %}" class="action-ribbon-btn" style="color: #047857; font-weight: bold;">📊 Machine Stats</a>
+            <a href="{% url 'rtt_enter_machine_stats' %}" class="action-ribbon-btn" style="color: #047857; font-weight: bold;">📊 Enter Machine Stats</a>
             {% endif %}
             {% if CAN_APPROVE_MACHINE_STATS %}
             <a href="{% url 'rtt_machine_stats_approvals' %}" class="action-ribbon-btn" style="color: #b45309; font-weight: bold;">✅ Approve Stats</a>

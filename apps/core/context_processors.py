@@ -23,6 +23,7 @@ from .permissions import (
     is_rtt_or_chief_rtt,
     can_enter_machine_stats,
     can_approve_machine_stats,
+    can_view_machine_stats_summary,
 )
 
 def role_permissions(request):
@@ -63,4 +64,5 @@ def role_permissions(request):
         'IS_RTT_OR_CHIEF_RTT': is_rtt_or_chief_rtt(request.user),
         'CAN_ENTER_MACHINE_STATS': can_enter_machine_stats(request.user),
         'CAN_APPROVE_MACHINE_STATS': can_approve_machine_stats(request.user),
+        'CAN_VIEW_MACHINE_STATS_SUMMARY': can_view_machine_stats_summary(request.user),
     }

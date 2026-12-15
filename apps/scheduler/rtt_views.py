@@ -13,6 +13,7 @@ from apps.core.models import AuditLog, PrintTemplateConfig
 from apps.core.permissions import (
     can_approve_machine_stats,
     can_enter_machine_stats,
+    can_view_machine_stats_summary,
     is_admin_or_subadmin,
 )
 from apps.patients.models import Patient
@@ -194,6 +195,7 @@ def rtt_patient_lookup_api(request):
         return JsonResponse({'found': False, 'error': 'Permission denied.'}, status=403)
 
     mr_raw = request.GET.get('mr_no', '').strip()
+    machine_id_raw = request.GET.get('machine_id', '').strip()
     if not mr_raw:
         return JsonResponse({'found': False, 'error': 'Enter MR number.'})
 
@@ -204,9 +206,21 @@ def rtt_patient_lookup_api(request):
     if not patient:
         return JsonResponse({'found': False, 'error': f"MR No '{mr_raw}' not found."})
 
-    has_emergency = patient.schedules.filter(
-        Q(is_emergency_slot=True) | Q(status__in=['Emergency', 'Vacant'])
-    ).exists()
+    scheds = list(patient.schedules.select_related('shift', 'machine').filter(treatment_type='Teletherapy').order_by('-date_of_start', '-created_at'))
+    has_emergency = any(s.is_emergency_slot or s.status in ('Emergency', 'Vacant') for s in scheds)
+
+    matched_shift_id = None
+    if machine_id_raw.isdigit():
+        m_id = int(machine_id_raw)
+        for s in scheds:
+            if s.machine_id == m_id and s.shift_id:
+                matched_shift_id = s.shift_id
+                break
+    if not matched_shift_id:
+        for s in scheds:
+            if s.shift_id:
+                matched_shift_id = s.shift_id
+                break
 
     return JsonResponse({
         'found': True,
@@ -215,6 +229,7 @@ def rtt_patient_lookup_api(request):
         'pt_name': patient.pt_name,
         'diagnosis': patient.diagnosis or 'Not specified',
         'is_emergency': has_emergency,
+        'shift_id': matched_shift_id,
     })
 
 
@@ -274,6 +289,7 @@ def rtt_enter_machine_stats_view(request):
         shift_counts = request.POST.getlist('patients_treated')
 
         new_mr_nos = request.POST.getlist('new_mr_no')
+        new_shift_ids = request.POST.getlist('new_shift_id')
         new_emerg_flags = request.POST.getlist('new_is_emergency')
         ended_mr_nos = request.POST.getlist('ended_mr_no')
 
@@ -303,6 +319,7 @@ def rtt_enter_machine_stats_view(request):
                 'diagnosis': (pt_obj.diagnosis or '') if pt_obj else '',
             }
 
+        valid_shifts = {s.id: s for s in shifts}
         new_entries = []
         for idx, mr_raw in enumerate(new_mr_nos):
             info = _resolve_patient_entry(mr_raw)
@@ -310,6 +327,18 @@ def rtt_enter_machine_stats_view(request):
                 continue
             flag_val = (new_emerg_flags[idx] if idx < len(new_emerg_flags) else '0').strip()
             info['is_emergency'] = (flag_val == '1')
+            sh_raw = (new_shift_ids[idx] if idx < len(new_shift_ids) else '').strip()
+            resolved_shift = valid_shifts.get(int(sh_raw)) if sh_raw.isdigit() else None
+            if not resolved_shift and info['patient']:
+                sched_match = (
+                    info['patient'].schedules.filter(machine=selected_machine, shift__isnull=False)
+                    .order_by('-date_of_start', '-created_at').first()
+                    or info['patient'].schedules.filter(shift__isnull=False)
+                    .order_by('-date_of_start', '-created_at').first()
+                )
+                if sched_match:
+                    resolved_shift = sched_match.shift
+            info['shift'] = resolved_shift
             new_entries.append(info)
 
         ended_entries = []
@@ -338,7 +367,6 @@ def rtt_enter_machine_stats_view(request):
                     updated_by=request.user,
                 )
 
-            valid_shifts = {s.id: s for s in shifts}
             for sid, cnt in shift_totals_by_id.items():
                 if sid in valid_shifts:
                     MachineDailyShiftStat.objects.create(
@@ -352,6 +380,7 @@ def rtt_enter_machine_stats_view(request):
                     daily_stat=daily_stat,
                     entry_type='new_patient',
                     patient=item['patient'],
+                    shift=item.get('shift'),
                     mr_no=item['mr_no'],
                     patient_name=item['patient_name'],
                     diagnosis=item['diagnosis'],
@@ -700,3 +729,179 @@ def rtt_machine_stats_pdf_view(request):
     resp = HttpResponse(buf.read(), content_type='application/pdf')
     resp['Content-Disposition'] = f'attachment; filename="Machine_Daily_Stats_{date.today().isoformat()}.pdf"'
     return resp
+
+
+@login_required
+def machine_stats_summary_view(request):
+    """
+    Consultant / Clinical Spreadsheet View of Daily Machine Stats:
+      - Header Row 1: Machine Names (spanning their respective shifts)
+      - Header Row 2: Shifts
+      - 1st Column: Dates
+      - Cells: Patients Treated (inclusive of new cases) / New Cases
+    """
+    if not can_view_machine_stats_summary(request.user):
+        messages.error(request, "Access restricted. You do not have permission to view Machine Stats.")
+        return redirect('dashboard')
+
+    today = date.today()
+    start_str = request.GET.get('start_date', '').strip()
+    end_str = request.GET.get('end_date', '').strip()
+    status_filter = request.GET.get('status', 'all').strip()
+
+    try:
+        end_date = datetime.strptime(end_str, '%Y-%m-%d').date() if end_str else today
+    except ValueError:
+        end_date = today
+
+    try:
+        start_date = datetime.strptime(start_str, '%Y-%m-%d').date() if start_str else (end_date - timedelta(days=13))
+    except ValueError:
+        start_date = end_date - timedelta(days=13)
+
+    if start_date > end_date:
+        start_date, end_date = end_date, start_date
+
+    machines = list(
+        _get_teletherapy_machines().select_related('mapping').prefetch_related('mapping__allowed_shifts')
+    )
+    all_active_shifts = list(Shift.objects.filter(is_active=True).order_by('display_order', 'name'))
+
+    stats_qs = MachineDailyStats.objects.select_related('machine').prefetch_related(
+        'shift_stats__shift', 'patient_entries__shift', 'patient_entries__patient'
+    ).filter(stat_date__range=[start_date, end_date])
+
+    if status_filter in ('Pending', 'Approved'):
+        stats_qs = stats_qs.filter(status=status_filter)
+
+    stats_list = list(stats_qs)
+
+    # Index shift treated counts and new-case counts by (date, machine_id, shift_id)
+    shift_treated_map = {}   # (date, machine_id, shift_id) -> int
+    shift_new_map = {}       # (date, machine_id, shift_id) -> int
+    recorded_shifts_by_mach = {}  # machine_id -> {shift_id: Shift}
+    dates_with_data = set()
+
+    for st in stats_list:
+        dates_with_data.add(st.stat_date)
+        m_id = st.machine_id
+        rec_map = recorded_shifts_by_mach.setdefault(m_id, {})
+        for ss in st.shift_stats.all():
+            rec_map[ss.shift_id] = ss.shift
+            key = (st.stat_date, m_id, ss.shift_id)
+            shift_treated_map[key] = shift_treated_map.get(key, 0) + ss.patients_treated
+
+    # Determine shift columns per machine cleanly
+    machine_headers = []
+    flat_columns = []  # list of (machine, shift)
+    first_shift_by_mach = {}
+
+    for m in machines:
+        shift_dict = {}
+        try:
+            mapping = m.mapping
+            for sh in mapping.allowed_shifts.filter(is_active=True):
+                shift_dict[sh.id] = sh
+        except Exception:
+            pass
+
+        for sid, sh in recorded_shifts_by_mach.get(m.id, {}).items():
+            shift_dict[sid] = sh
+
+        if not shift_dict:
+            for sh in all_active_shifts:
+                shift_dict[sh.id] = sh
+
+        m_shifts = sorted(shift_dict.values(), key=lambda s: (s.display_order, s.name))
+        if m_shifts:
+            first_shift_by_mach[m.id] = m_shifts[0].id
+            machine_headers.append({
+                'machine': m,
+                'shifts': m_shifts,
+                'colspan': len(m_shifts),
+            })
+            for sh in m_shifts:
+                flat_columns.append((m, sh))
+
+    # Count new cases per (date, machine_id, shift_id)
+    for st in stats_list:
+        m_id = st.machine_id
+        fallback_sid = first_shift_by_mach.get(m_id)
+        for pe in st.patient_entries.all():
+            if pe.entry_type != 'new_patient':
+                continue
+            sid = pe.shift_id
+            if not sid and pe.patient:
+                # Fallback from schedule if saved earlier without explicit shift
+                sched = (
+                    TreatmentSchedule.objects.filter(patient=pe.patient, machine_id=m_id, shift__isnull=False)
+                    .order_by('-date_of_start', '-created_at').first()
+                )
+                if sched:
+                    sid = sched.shift_id
+            if not sid:
+                sid = fallback_sid
+            if sid:
+                key = (st.stat_date, m_id, sid)
+                shift_new_map[key] = shift_new_map.get(key, 0) + 1
+
+    # Build date rows (descending from end_date to start_date; omit empty Sundays)
+    date_rows = []
+    col_totals_treated = [0] * len(flat_columns)
+    col_totals_new = [0] * len(flat_columns)
+
+    cur = end_date
+    while cur >= start_date:
+        if cur.weekday() == 6 and cur not in dates_with_data:
+            cur -= timedelta(days=1)
+            continue
+
+        cells = []
+        for idx, (m, sh) in enumerate(flat_columns):
+            key = (cur, m.id, sh.id)
+            has_treated = key in shift_treated_map
+            treated_val = shift_treated_map.get(key, 0)
+            new_val = shift_new_map.get(key, 0)
+
+            if has_treated or new_val > 0:
+                col_totals_treated[idx] += treated_val
+                col_totals_new[idx] += new_val
+                cells.append({
+                    'has_data': True,
+                    'treated': treated_val,
+                    'new_cases': new_val,
+                    'display': f"{treated_val} / {new_val}",
+                })
+            else:
+                cells.append({
+                    'has_data': False,
+                    'treated': 0,
+                    'new_cases': 0,
+                    'display': '-',
+                })
+
+        date_rows.append({
+            'date': cur,
+            'cells': cells,
+        })
+        cur -= timedelta(days=1)
+
+    total_cells = [
+        {
+            'treated': col_totals_treated[i],
+            'new_cases': col_totals_new[i],
+            'display': f"{col_totals_treated[i]} / {col_totals_new[i]}",
+        }
+        for i in range(len(flat_columns))
+    ]
+
+    return render(request, 'scheduler/machine_stats_summary.html', {
+        'machine_headers': machine_headers,
+        'flat_columns': flat_columns,
+        'date_rows': date_rows,
+        'total_cells': total_cells,
+        'start_date_str': start_date.isoformat(),
+        'end_date_str': end_date.isoformat(),
+        'status_filter': status_filter,
+        'total_entries_found': len(stats_list),
+    })

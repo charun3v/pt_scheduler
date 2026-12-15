@@ -289,6 +289,18 @@ def can_approve_machine_stats(user) -> bool:
     return False
 
 
+def can_view_machine_stats_summary(user) -> bool:
+    """Consultants, Admin, SubAdmin, Residents, and Chief RTT can view the Machine Stats spreadsheet."""
+    if not user or not user.is_authenticated:
+        return False
+    if is_consultant_or_admin(user) or is_chief_rtt(user) or is_resident(user):
+        return True
+    profile = getattr(user, 'profile', None)
+    if profile and profile.role and profile.role.is_active:
+        return bool(getattr(profile.role, 'cap_approve_machine_stats', False))
+    return False
+
+
 def can_delete_patient(user) -> bool:
     """Only Admin (not SubAdmin) has the right to delete patient records."""
     return is_admin_only(user)

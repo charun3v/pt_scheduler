@@ -41,19 +41,18 @@
             </div>
         </div>
 
-        <!-- Date & Machine Switcher (loads existing data automatically) -->
+        <!-- Prominent Machine Name & Date Banner / Switcher -->
         <form method="GET" action="{% url 'rtt_enter_machine_stats' %}" id="contextSwitcherForm"
-              style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap; border-top: 1px solid #e2e8f0; padding-top: 10px;">
-            <div style="display: flex; align-items: center; gap: 6px;">
-                <label for="switchDate" style="font-size: 12px; font-weight: bold; color: #1e293b;">Date:</label>
-                <input type="date" id="switchDate" name="date" value="{{ stat_date_str }}"
-                       onchange="this.form.submit();"
-                       style="padding: 5px 10px; font-size: 13px; border: 1px solid #94a3b8; border-radius: 4px;">
-            </div>
-            <div style="display: flex; align-items: center; gap: 6px;">
-                <label for="switchMachine" style="font-size: 12px; font-weight: bold; color: #1e293b;">Machine:</label>
+              style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; border-top: 1px solid #e2e8f0; padding-top: 12px;">
+            <div style="background: #eff6ff; border: 2px solid #003366; border-radius: 6px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <div>
+                    <div style="font-size: 10px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.6px; color: #1e40af;">Selected Machine</div>
+                    <div style="font-size: 20px; font-weight: 800; color: #003366; line-height: 1.2;">
+                        {{ selected_machine.name|default:"Select Machine" }}{% if selected_machine.code %} <span style="font-size: 13px; font-weight: 600; color: #1e40af;">[{{ selected_machine.code }}]</span>{% endif %}
+                    </div>
+                </div>
                 <select id="switchMachine" name="machine_id" onchange="this.form.submit();"
-                        style="padding: 5px 10px; font-size: 13px; border: 1px solid #94a3b8; border-radius: 4px; min-width: 190px;">
+                        style="padding: 6px 10px; font-size: 13px; font-weight: 600; border: 1px solid #003366; border-radius: 4px; background: #ffffff; color: #003366; min-width: 170px;">
                     {% for m in machines %}
                         <option value="{{ m.id }}" {% if selected_machine and selected_machine.id == m.id %}selected{% endif %}>
                             {{ m.name }} ({{ m.code }})
@@ -61,8 +60,17 @@
                     {% endfor %}
                 </select>
             </div>
-            <div style="font-size: 11px; color: #64748b;">
-                Selecting a Date &amp; Machine loads any existing log for editing.
+
+            <div style="background: #ecfdf5; border: 2px solid #047857; border-radius: 6px; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+                <div>
+                    <div style="font-size: 10px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.6px; color: #065f46;">Selected Date</div>
+                    <div style="font-size: 20px; font-weight: 800; color: #047857; line-height: 1.2;">
+                        {{ stat_date|date:"D, d-M-Y" }}
+                    </div>
+                </div>
+                <input type="date" id="switchDate" name="date" value="{{ stat_date_str }}"
+                       onchange="this.form.submit();"
+                       style="padding: 6px 10px; font-size: 13px; font-weight: 600; border: 1px solid #047857; border-radius: 4px; background: #ffffff; color: #047857;">
             </div>
         </form>
     </div>
@@ -84,7 +92,7 @@
             <!-- LEFT HALF: Number of Patients Treated & Shifts + Notes -->
             <div style="background: #ffffff; border: 2px solid #003366; border-radius: 6px; padding: 16px; box-shadow: 0 1px 4px rgba(0,0,0,0.06);">
                 <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #003366; padding-bottom: 8px; margin-bottom: 12px;">
-                    <h3 style="margin: 0; font-size: 15px; color: #003366;">⏱️ Patients Treated by Shift</h3>
+                    <h3 style="margin: 0; font-size: 15px; color: #003366;">⏱️ Patients treated per shift (including new cases)</h3>
                     <span style="background: #003366; color: #ffffff; padding: 2px 10px; border-radius: 12px; font-size: 12px; font-weight: bold;">
                         Total Treated: <span id="liveShiftTotal">0</span>
                     </span>
@@ -175,11 +183,18 @@
                                        oninput="scheduleMrLookup(this)" onchange="lookupMrNow(this)"
                                        onkeydown="if(event.key==='Enter'){event.preventDefault(); lookupMrNow(this);}"
                                        {% if is_locked_for_user %}readonly{% endif %}
-                                       style="width: 135px; padding: 6px 9px; font-size: 13px; font-family: Consolas, monospace; font-weight: bold; border: 1px solid #94a3b8; border-radius: 4px;">
-                                <div class="mr-confirm-box" style="flex: 1; min-width: 190px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 4px; padding: 5px 9px; font-size: 12px;">
+                                       style="width: 120px; padding: 6px 9px; font-size: 13px; font-family: Consolas, monospace; font-weight: bold; border: 1px solid #94a3b8; border-radius: 4px;">
+                                <div class="mr-confirm-box" style="flex: 1; min-width: 170px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 4px; padding: 5px 9px; font-size: 12px;">
                                     <strong class="mr-pt-name" style="color: #166534;">{{ p.patient_name|default:"-" }}</strong>
                                     <span class="mr-pt-diag" style="color: #475569; margin-left: 6px;">{{ p.diagnosis|default:"" }}</span>
                                 </div>
+                                <select name="new_shift_id" class="new-shift-sel" {% if is_locked_for_user %}disabled{% endif %}
+                                        style="width: 90px; padding: 5px 6px; font-size: 11px; border: 1px solid #94a3b8; border-radius: 4px;">
+                                    <option value="">Shift...</option>
+                                    {% for s in shifts %}
+                                        <option value="{{ s.id }}" {% if p.shift_id == s.id %}selected{% endif %}>{{ s.name }}</option>
+                                    {% endfor %}
+                                </select>
                                 <input type="hidden" name="new_is_emergency" class="emerg-hidden" value="{% if p.is_emergency %}1{% else %}0{% endif %}">
                                 <label style="display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: #b91c1c; font-weight: 600; cursor: pointer; white-space: nowrap;">
                                     <input type="checkbox" class="emerg-cb" {% if p.is_emergency %}checked{% endif %}
@@ -201,11 +216,18 @@
                                        oninput="scheduleMrLookup(this)" onchange="lookupMrNow(this)"
                                        onkeydown="if(event.key==='Enter'){event.preventDefault(); lookupMrNow(this);}"
                                        {% if is_locked_for_user %}readonly{% endif %}
-                                       style="width: 135px; padding: 6px 9px; font-size: 13px; font-family: Consolas, monospace; font-weight: bold; border: 1px solid #94a3b8; border-radius: 4px;">
-                                <div class="mr-confirm-box" style="flex: 1; min-width: 190px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 4px; padding: 5px 9px; font-size: 12px; color: #64748b;">
+                                       style="width: 120px; padding: 6px 9px; font-size: 13px; font-family: Consolas, monospace; font-weight: bold; border: 1px solid #94a3b8; border-radius: 4px;">
+                                <div class="mr-confirm-box" style="flex: 1; min-width: 170px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 4px; padding: 5px 9px; font-size: 12px; color: #64748b;">
                                     <strong class="mr-pt-name">Name &amp; Diagnosis will appear here</strong>
                                     <span class="mr-pt-diag"></span>
                                 </div>
+                                <select name="new_shift_id" class="new-shift-sel" {% if is_locked_for_user %}disabled{% endif %}
+                                        style="width: 90px; padding: 5px 6px; font-size: 11px; border: 1px solid #94a3b8; border-radius: 4px;">
+                                    <option value="">Shift...</option>
+                                    {% for s in shifts %}
+                                        <option value="{{ s.id }}" {% if forloop.first %}selected{% endif %}>{{ s.name }}</option>
+                                    {% endfor %}
+                                </select>
                                 <input type="hidden" name="new_is_emergency" class="emerg-hidden" value="0">
                                 <label style="display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: #b91c1c; font-weight: 600; cursor: pointer; white-space: nowrap;">
                                     <input type="checkbox" class="emerg-cb" {% if is_locked_for_user %}disabled{% endif %} onchange="syncEmergHidden(this)">
@@ -369,11 +391,15 @@
             <input type="text" name="new_mr_no" value="" placeholder="Enter MR No."
                    oninput="scheduleMrLookup(this)" onchange="lookupMrNow(this)"
                    onkeydown="if(event.key==='Enter'){event.preventDefault(); lookupMrNow(this);}"
-                   style="width: 135px; padding: 6px 9px; font-size: 13px; font-family: Consolas, monospace; font-weight: bold; border: 1px solid #94a3b8; border-radius: 4px;">
-            <div class="mr-confirm-box" style="flex: 1; min-width: 190px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 4px; padding: 5px 9px; font-size: 12px; color: #64748b;">
+                   style="width: 120px; padding: 6px 9px; font-size: 13px; font-family: Consolas, monospace; font-weight: bold; border: 1px solid #94a3b8; border-radius: 4px;">
+            <div class="mr-confirm-box" style="flex: 1; min-width: 170px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 4px; padding: 5px 9px; font-size: 12px; color: #64748b;">
                 <strong class="mr-pt-name">Name &amp; Diagnosis will appear here</strong>
                 <span class="mr-pt-diag"></span>
             </div>
+            <select name="new_shift_id" class="new-shift-sel"
+                    style="width: 90px; padding: 5px 6px; font-size: 11px; border: 1px solid #94a3b8; border-radius: 4px;">
+                ${document.getElementById('shiftSelectOptionsTpl').innerHTML}
+            </select>
             <input type="hidden" name="new_is_emergency" class="emerg-hidden" value="0">
             <label style="display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: #b91c1c; font-weight: 600; cursor: pointer; white-space: nowrap;">
                 <input type="checkbox" class="emerg-cb" onchange="syncEmergHidden(this)">
@@ -466,7 +492,7 @@
             return;
         }
 
-        fetch(MR_LOOKUP_URL + '?mr_no=' + encodeURIComponent(mr))
+        fetch(MR_LOOKUP_URL + '?mr_no=' + encodeURIComponent(mr) + '&machine_id={{ selected_machine.id|default:"" }}')
             .then(function(r) { return r.json(); })
             .then(function(data) {
                 if (data.found) {
@@ -481,6 +507,10 @@
                     if (cb && hid && data.is_emergency) {
                         cb.checked = true;
                         hid.value = '1';
+                    }
+                    var shSel = row.querySelector('.new-shift-sel');
+                    if (shSel && data.shift_id) {
+                        shSel.value = String(data.shift_id);
                     }
                 } else {
                     box.style.background = '#fef2f2';

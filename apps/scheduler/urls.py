@@ -44,4 +44,5 @@ urlpatterns = [
     path('rtt/machine-stats/approvals/', rtt_views.rtt_machine_stats_approvals_view, name='rtt_machine_stats_approvals'),
     path('rtt/machine-stats/print/', rtt_views.rtt_machine_stats_print_view, name='rtt_machine_stats_print'),
     path('rtt/machine-stats/pdf/', rtt_views.rtt_machine_stats_pdf_view, name='rtt_machine_stats_pdf'),
+    path('rtt/machine-stats/summary/', rtt_views.machine_stats_summary_view, name='machine_stats_summary'),
 ]
