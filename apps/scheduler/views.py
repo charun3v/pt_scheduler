@@ -2,6 +2,7 @@ from apps.reports.views import get_consultant_signing_options
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
+from django.db import transaction
 from django.db.models import Q
 from django.http import JsonResponse, HttpResponse
 from django.contrib import messages
@@ -2734,12 +2735,12 @@ def brachy_ot_list_print_view(request):
 def normalize_import_header(h):
     if not h:
         return ''
-    return re.sub(r'[\s_]+', '_', str(h)).strip('_').lower()
+    return re.sub(r'[\s_.]+', '_', str(h)).strip('_').lower()
 
 
 def process_teletherapy_import(file_obj, filename, current_user):
     """
-    Parses and imports Teletherapy patient and treatment schedule data from Excel (.xlsx/.xls) or CSV.
+    Parses and imports Teletherapy patient and treatment schedule data from Excel (.xlsx) or CSV.
     Enforces de-duplication:
       - Patients are de-duplicated by MR_No. Existing patients have missing/empty demographics updated.
       - Schedules are de-duplicated by (patient, treatment_type='Teletherapy', machine, shift, date_of_start, site_of_treatment).
@@ -2754,15 +2755,40 @@ def process_teletherapy_import(file_obj, filename, current_user):
     raw_headers = []
     data_rows = []
 
+    if hasattr(file_obj, 'seek'):
+        file_obj.seek(0)
+
     if ext in ('.xlsx', '.xls'):
-        wb = openpyxl.load_workbook(file_obj, data_only=True)
-        sheet = wb.active
-        max_col = sheet.max_column
-        raw_headers = [sheet.cell(1, c).value for c in range(1, max_col + 1)]
-        for r in range(2, sheet.max_row + 1):
-            row_vals = [sheet.cell(r, c).value for c in range(1, max_col + 1)]
-            if any(v is not None and str(v).strip() != '' for v in row_vals):
-                data_rows.append((r, row_vals))
+        try:
+            wb = openpyxl.load_workbook(file_obj, read_only=True, data_only=True)
+        except Exception as exc:
+            if ext == '.xls':
+                return {
+                    'total_rows': 0, 'patients_created': 0, 'patients_updated': 0,
+                    'schedules_created': 0, 'schedules_updated': 0, 'schedules_skipped': 0
+                }, [{
+                    'row': 1,
+                    'mr_no': '-',
+                    'error': "Legacy '.xls' binary Excel format is not supported. Please save the file as '.xlsx' (Excel Workbook) or '.csv' and upload again."
+                }]
+            raise exc
+
+        try:
+            sheet = wb['Teletherapy Data'] if 'Teletherapy Data' in wb.sheetnames else wb.active
+            row_iter = sheet.iter_rows(values_only=True)
+            first_row = next(row_iter, None)
+            if first_row is not None:
+                num_cols = max(
+                    (i + 1 for i, h in enumerate(first_row) if h is not None and str(h).strip() != ''),
+                    default=0
+                )
+                raw_headers = list(first_row[:num_cols])
+                for r_idx, row_tuple in enumerate(row_iter, start=2):
+                    row_vals = list(row_tuple[:num_cols]) if row_tuple else []
+                    if any(v is not None and str(v).strip() != '' for v in row_vals):
+                        data_rows.append((r_idx, row_vals))
+        finally:
+            wb.close()
     else:
         if hasattr(file_obj, 'read'):
             content = file_obj.read()
@@ -2791,7 +2817,7 @@ def process_teletherapy_import(file_obj, filename, current_user):
     norm_headers = [normalize_import_header(h) for h in raw_headers]
 
     header_aliases = {
-        'mr_no': ['mr_no', 'mrno', 'mr_num', 'hospital_mr_no', 'hospital_mr_number', 'mr'],
+        'mr_no': ['mr_no', 'mrno', 'mr_num', 'mr_number', 'hospital_mr_no', 'hospital_mr_number', 'mr'],
         'pt_name': ['pt_name', 'patient_name', 'patientname', 'name'],
         'age': ['age'],
         'sex': ['sex', 'gender'],
@@ -2983,176 +3009,232 @@ def process_teletherapy_import(file_obj, filename, current_user):
     errors = []
 
     today = timezone.localdate()
+    holiday_dates = set(Holiday.objects.values_list('date', flat=True))
 
-    for r_num, row_vals in data_rows:
-        mr_val = get_cell(row_vals, 'mr_no')
-        mr_no = clean_int_val(mr_val)
-        if not mr_no:
-            errors.append({'row': r_num, 'mr_no': str(mr_val or '-'), 'error': 'Missing or invalid MR_No.'})
-            continue
+    def compute_end_date_fast(start_dt, num_fracs):
+        if not start_dt or not num_fracs or num_fracs <= 0 or num_fracs > 1000:
+            return None
+        curr = start_dt
+        fractions_done = 1
+        while fractions_done < num_fracs:
+            curr += timedelta(days=1)
+            if curr.weekday() != 6 and curr not in holiday_dates:
+                fractions_done += 1
+        return curr
 
-        try:
-            pt_name_raw = get_cell(row_vals, 'pt_name')
-            pt_name = str(pt_name_raw).strip() if pt_name_raw is not None else ''
-            if not pt_name:
-                pt_name = f"Patient {mr_no}"
+    # Pre-fetch existing patients & Teletherapy courses in bulk (chunked for SQLite variable limits)
+    candidate_mr_nos = []
+    seen_mrs = set()
+    for _, rv in data_rows:
+        m = clean_int_val(get_cell(rv, 'mr_no'))
+        if m and m not in seen_mrs:
+            seen_mrs.add(m)
+            candidate_mr_nos.append(m)
 
-            age = clean_int_val(get_cell(row_vals, 'age'))
-            sex_raw = str(get_cell(row_vals, 'sex') or '').strip().upper()
-            sex = 'M' if sex_raw.startswith('M') else ('F' if sex_raw.startswith('F') else 'O')
-            diag = str(get_cell(row_vals, 'diagnosis') or '').strip() or 'Carcinoma'
-            site = str(get_cell(row_vals, 'site_of_treatment') or '').strip() or 'Others'
-            laterality = str(get_cell(row_vals, 'laterality') or '').strip()
-            phone = clean_phone_str(get_cell(row_vals, 'phone_no'))
-            unit_val = norm_unit_str(get_cell(row_vals, 'unit'))
-            rt_no = str(get_cell(row_vals, 'rt_no') or '').strip()
-            consultant_raw = str(get_cell(row_vals, 'primary_consultant') or '').strip()
-            consultant_obj = get_or_create_doc(consultant_raw)
+    patients_by_mr = {}
+    for i in range(0, len(candidate_mr_nos), 500):
+        for p in Patient.objects.filter(mr_no__in=candidate_mr_nos[i:i + 500]):
+            patients_by_mr[p.mr_no] = p
 
-            sim_date = parse_date_cell(get_cell(row_vals, 'date_of_sim'))
-            start_date = parse_date_cell(get_cell(row_vals, 'date_of_start'))
-            mach_obj = get_mach_obj(get_cell(row_vals, 'machine'))
-            shift_obj = get_shift_obj(get_cell(row_vals, 'shift'))
-            dose = clean_decimal_val(get_cell(row_vals, 'dose_planned'))
-            fractions = clean_int_val(get_cell(row_vals, 'no_of_fractions'))
-            tech_obj, spec_tech_obj = resolve_tech(get_cell(row_vals, 'technique'))
-            jr_res = str(get_cell(row_vals, 'jr_resident') or '').strip()
-            sim_for_obj = get_or_create_sim_for_obj(str(get_cell(row_vals, 'simulated_for') or '').strip())
-            intent_obj = get_or_create_intent_obj(str(get_cell(row_vals, 'intent') or '').strip())
+    patient_ids = [p.id for p in patients_by_mr.values()]
+    schedules_by_patient_id = {}
+    for i in range(0, len(patient_ids), 500):
+        for s in TreatmentSchedule.objects.filter(
+            treatment_type='Teletherapy',
+            patient_id__in=patient_ids[i:i + 500],
+        ):
+            schedules_by_patient_id.setdefault(s.patient_id, []).append(s)
 
-            # 1. Patient Demographics & De-duplication
-            patient, pt_created = Patient.objects.get_or_create(
-                mr_no=mr_no,
-                defaults={
-                    'pt_name': pt_name,
-                    'age': age,
-                    'sex': sex,
-                    'diagnosis': diag,
-                    'site_of_treatment': site,
-                    'phone_no': phone,
-                    'unit': unit_val,
-                    'rt_no': rt_no,
-                    'primary_consultant': consultant_obj,
-                    'created_by': current_user if current_user and current_user.is_authenticated else None,
-                }
-            )
+    with transaction.atomic():
+        for r_num, row_vals in data_rows:
+            mr_val = get_cell(row_vals, 'mr_no')
+            mr_no = clean_int_val(mr_val)
+            if not mr_no:
+                errors.append({'row': r_num, 'mr_no': str(mr_val or '-'), 'error': 'Missing or invalid MR_No.'})
+                continue
 
-            if pt_created:
-                stats['patients_created'] += 1
-            else:
-                p_changed = False
-                if pt_name and (not patient.pt_name or patient.pt_name.lower().startswith('patient ')):
-                    patient.pt_name = pt_name; p_changed = True
-                if age is not None and not patient.age:
-                    patient.age = age; p_changed = True
-                if phone and not patient.phone_no:
-                    patient.phone_no = phone; p_changed = True
-                if rt_no and not patient.rt_no:
-                    patient.rt_no = rt_no; p_changed = True
-                if unit_val and patient.unit != unit_val:
-                    patient.unit = unit_val; p_changed = True
-                if diag and (not patient.diagnosis or patient.diagnosis == 'Carcinoma'):
-                    patient.diagnosis = diag; p_changed = True
-                if site and (not patient.site_of_treatment or patient.site_of_treatment == 'Others'):
-                    patient.site_of_treatment = site; p_changed = True
-                if consultant_obj and not patient.primary_consultant:
-                    patient.primary_consultant = consultant_obj; p_changed = True
-                if p_changed:
-                    patient.save()
+            try:
+                pt_name_raw = get_cell(row_vals, 'pt_name')
+                pt_name = str(pt_name_raw).strip() if pt_name_raw is not None else ''
+                if not pt_name:
+                    pt_name = f"Patient {mr_no}"
+
+                age = clean_int_val(get_cell(row_vals, 'age'))
+                sex_raw = str(get_cell(row_vals, 'sex') or '').strip().upper()
+                sex = 'M' if sex_raw.startswith('M') else ('F' if sex_raw.startswith('F') else 'O')
+                diag = str(get_cell(row_vals, 'diagnosis') or '').strip() or 'Carcinoma'
+                site = str(get_cell(row_vals, 'site_of_treatment') or '').strip() or 'Others'
+                laterality = str(get_cell(row_vals, 'laterality') or '').strip()
+                phone = clean_phone_str(get_cell(row_vals, 'phone_no'))
+                unit_val = norm_unit_str(get_cell(row_vals, 'unit'))
+                rt_no = str(get_cell(row_vals, 'rt_no') or '').strip()
+                consultant_raw = str(get_cell(row_vals, 'primary_consultant') or '').strip()
+                consultant_obj = get_or_create_doc(consultant_raw)
+
+                sim_date = parse_date_cell(get_cell(row_vals, 'date_of_sim'))
+                start_date = parse_date_cell(get_cell(row_vals, 'date_of_start'))
+                mach_obj = get_mach_obj(get_cell(row_vals, 'machine'))
+                shift_obj = get_shift_obj(get_cell(row_vals, 'shift'))
+                dose = clean_decimal_val(get_cell(row_vals, 'dose_planned'))
+                fractions = clean_int_val(get_cell(row_vals, 'no_of_fractions'))
+                tech_obj, spec_tech_obj = resolve_tech(get_cell(row_vals, 'technique'))
+                jr_res = str(get_cell(row_vals, 'jr_resident') or '').strip()
+                sim_for_obj = get_or_create_sim_for_obj(str(get_cell(row_vals, 'simulated_for') or '').strip())
+                intent_obj = get_or_create_intent_obj(str(get_cell(row_vals, 'intent') or '').strip())
+
+                pt_created_now = False
+                pt_updated_now = False
+                sched_created_now = None
+                sched_updated_now = False
+                sched_skipped_now = False
+                matching_course = None
+
+                with transaction.atomic():
+                    # 1. Patient Demographics & De-duplication
+                    patient = patients_by_mr.get(mr_no)
+                    if patient is None:
+                        patient = Patient.objects.create(
+                            mr_no=mr_no,
+                            pt_name=pt_name,
+                            age=age,
+                            sex=sex,
+                            diagnosis=diag,
+                            site_of_treatment=site,
+                            phone_no=phone,
+                            unit=unit_val,
+                            rt_no=rt_no,
+                            primary_consultant=consultant_obj,
+                            created_by=current_user if current_user and current_user.is_authenticated else None,
+                        )
+                        pt_created_now = True
+                    else:
+                        p_changed = False
+                        if pt_name and (not patient.pt_name or patient.pt_name.lower().startswith('patient ')):
+                            patient.pt_name = pt_name; p_changed = True
+                        if age is not None and not patient.age:
+                            patient.age = age; p_changed = True
+                        if phone and not patient.phone_no:
+                            patient.phone_no = phone; p_changed = True
+                        if rt_no and not patient.rt_no:
+                            patient.rt_no = rt_no; p_changed = True
+                        if unit_val and patient.unit != unit_val:
+                            patient.unit = unit_val; p_changed = True
+                        if diag and (not patient.diagnosis or patient.diagnosis == 'Carcinoma'):
+                            patient.diagnosis = diag; p_changed = True
+                        if site and (not patient.site_of_treatment or patient.site_of_treatment == 'Others'):
+                            patient.site_of_treatment = site; p_changed = True
+                        if consultant_obj and not patient.primary_consultant:
+                            patient.primary_consultant = consultant_obj; p_changed = True
+                        if p_changed:
+                            patient.save()
+                            pt_updated_now = True
+
+                    # 2. Teletherapy Course De-duplication & Multi-Course per MR No Support
+                    notes_parts = []
+                    if laterality:
+                        notes_parts.append(f"Laterality: {laterality}")
+                    notes_val = "\n".join(notes_parts) if notes_parts else None
+
+                    existing_courses = [] if pt_created_now else schedules_by_patient_id.get(patient.id, [])
+                    matching_course = None
+
+                    for ec in existing_courses:
+                        if start_date and ec.date_of_start:
+                            if ec.date_of_start == start_date:
+                                mach_match = (not mach_obj or not ec.machine or ec.machine_id == mach_obj.id)
+                                shift_match = (not shift_obj or not ec.shift or ec.shift_id == shift_obj.id)
+                                site_match = (not site or not ec.site_of_treatment or ec.site_of_treatment.lower() == site.lower())
+                                if mach_match and shift_match and site_match:
+                                    matching_course = ec
+                                    break
+                        elif not start_date and not ec.date_of_start:
+                            if ec.date_of_sim == sim_date:
+                                site_match = (not site or not ec.site_of_treatment or ec.site_of_treatment.lower() == site.lower())
+                                if site_match:
+                                    matching_course = ec
+                                    break
+
+                    if matching_course:
+                        # De-duplication: Course already exists! Update missing fields if any
+                        c_changed = False
+                        if mach_obj and not matching_course.machine:
+                            matching_course.machine = mach_obj; c_changed = True
+                        if shift_obj and not matching_course.shift:
+                            matching_course.shift = shift_obj; c_changed = True
+                        if dose is not None and matching_course.dose_planned is None:
+                            matching_course.dose_planned = dose; c_changed = True
+                        if fractions is not None and matching_course.no_of_fractions is None:
+                            matching_course.no_of_fractions = fractions; c_changed = True
+                        if tech_obj and not matching_course.technique:
+                            matching_course.technique = tech_obj; c_changed = True
+                        if spec_tech_obj and not matching_course.special_technique:
+                            matching_course.special_technique = spec_tech_obj; c_changed = True
+                        if intent_obj and not matching_course.intent:
+                            matching_course.intent = intent_obj; c_changed = True
+                        if sim_for_obj and not matching_course.simulated_for:
+                            matching_course.simulated_for = sim_for_obj; c_changed = True
+                        if jr_res and not matching_course.jr_resident:
+                            matching_course.jr_resident = jr_res; c_changed = True
+                        if notes_val and not matching_course.notes:
+                            matching_course.notes = notes_val; c_changed = True
+                        if c_changed:
+                            matching_course.save()
+                            sched_updated_now = True
+                        else:
+                            sched_skipped_now = True
+                    else:
+                        # New Teletherapy Course for this patient
+                        if start_date:
+                            calc_end = compute_end_date_fast(start_date, fractions)
+                            if (calc_end and calc_end < today) or (start_date < today):
+                                sched_status = 'Completed'
+                            else:
+                                sched_status = 'Scheduled'
+                        else:
+                            sched_status = 'Draft'
+
+                        sched_created_now = TreatmentSchedule.objects.create(
+                            patient=patient,
+                            treatment_type='Teletherapy',
+                            date_of_sim=sim_date,
+                            date_of_start=start_date,
+                            dose_planned=dose,
+                            no_of_fractions=fractions,
+                            technique=tech_obj,
+                            special_technique=spec_tech_obj,
+                            simulated_for=sim_for_obj,
+                            intent=intent_obj,
+                            machine=mach_obj,
+                            shift=shift_obj,
+                            site_of_treatment=site,
+                            jr_resident=jr_res,
+                            notes=notes_val,
+                            status=sched_status,
+                            created_by=current_user if current_user and current_user.is_authenticated else None,
+                        )
+
+                # Update in-memory caches and stats only after the row savepoint succeeds
+                if pt_created_now:
+                    patients_by_mr[mr_no] = patient
+                    schedules_by_patient_id[patient.id] = []
+                    stats['patients_created'] += 1
+                elif pt_updated_now:
                     stats['patients_updated'] += 1
 
-            # 2. Teletherapy Course De-duplication & Multi-Course per MR No Support
-            notes_parts = []
-            if laterality:
-                notes_parts.append(f"Laterality: {laterality}")
-            notes_val = "\n".join(notes_parts) if notes_parts else None
-
-            existing_courses = list(patient.schedules.filter(treatment_type='Teletherapy'))
-            matching_course = None
-
-            for ec in existing_courses:
-                if start_date and ec.date_of_start:
-                    if ec.date_of_start == start_date:
-                        mach_match = (not mach_obj or not ec.machine or ec.machine_id == mach_obj.id)
-                        shift_match = (not shift_obj or not ec.shift or ec.shift_id == shift_obj.id)
-                        site_match = (not site or not ec.site_of_treatment or ec.site_of_treatment.lower() == site.lower())
-                        if mach_match and shift_match and site_match:
-                            matching_course = ec
-                            break
-                elif not start_date and not ec.date_of_start:
-                    if ec.date_of_sim == sim_date:
-                        site_match = (not site or not ec.site_of_treatment or ec.site_of_treatment.lower() == site.lower())
-                        if site_match:
-                            matching_course = ec
-                            break
-
-            if matching_course:
-                # De-duplication: Course already exists! Update missing fields if any
-                c_changed = False
-                if mach_obj and not matching_course.machine:
-                    matching_course.machine = mach_obj; c_changed = True
-                if shift_obj and not matching_course.shift:
-                    matching_course.shift = shift_obj; c_changed = True
-                if dose is not None and matching_course.dose_planned is None:
-                    matching_course.dose_planned = dose; c_changed = True
-                if fractions is not None and matching_course.no_of_fractions is None:
-                    matching_course.no_of_fractions = fractions; c_changed = True
-                if tech_obj and not matching_course.technique:
-                    matching_course.technique = tech_obj; c_changed = True
-                if spec_tech_obj and not matching_course.special_technique:
-                    matching_course.special_technique = spec_tech_obj; c_changed = True
-                if intent_obj and not matching_course.intent:
-                    matching_course.intent = intent_obj; c_changed = True
-                if sim_for_obj and not matching_course.simulated_for:
-                    matching_course.simulated_for = sim_for_obj; c_changed = True
-                if jr_res and not matching_course.jr_resident:
-                    matching_course.jr_resident = jr_res; c_changed = True
-                if notes_val and not matching_course.notes:
-                    matching_course.notes = notes_val; c_changed = True
-                if c_changed:
-                    matching_course.save()
+                if sched_created_now is not None:
+                    schedules_by_patient_id.setdefault(patient.id, []).append(sched_created_now)
+                    stats['schedules_created'] += 1
+                elif sched_updated_now:
                     stats['schedules_updated'] += 1
-                else:
+                elif sched_skipped_now:
                     stats['schedules_skipped'] += 1
-            else:
-                # New Teletherapy Course for this patient
-                sched_status = 'Scheduled'
-                if start_date:
-                    temp_s = TreatmentSchedule(
-                        patient=patient, treatment_type='Teletherapy',
-                        date_of_start=start_date, no_of_fractions=fractions
-                    )
-                    calc_end = temp_s.calculate_end_date() if fractions else None
-                    if (calc_end and calc_end < today) or (start_date < today):
-                        sched_status = 'Completed'
-                    else:
-                        sched_status = 'Scheduled'
-                else:
-                    sched_status = 'Draft'
 
-                TreatmentSchedule.objects.create(
-                    patient=patient,
-                    treatment_type='Teletherapy',
-                    date_of_sim=sim_date,
-                    date_of_start=start_date,
-                    dose_planned=dose,
-                    no_of_fractions=fractions,
-                    technique=tech_obj,
-                    special_technique=spec_tech_obj,
-                    simulated_for=sim_for_obj,
-                    intent=intent_obj,
-                    machine=mach_obj,
-                    shift=shift_obj,
-                    site_of_treatment=site,
-                    jr_resident=jr_res,
-                    notes=notes_val,
-                    status=sched_status,
-                    created_by=current_user if current_user and current_user.is_authenticated else None,
-                )
-                stats['schedules_created'] += 1
-
-        except Exception as e:
-            errors.append({'row': r_num, 'mr_no': str(mr_no), 'error': str(e)})
+            except Exception as e:
+                if mr_no in patients_by_mr:
+                    patients_by_mr[mr_no].refresh_from_db()
+                if matching_course is not None:
+                    matching_course.refresh_from_db()
+                errors.append({'row': r_num, 'mr_no': str(mr_no), 'error': str(e)})
 
     return stats, errors
 
