@@ -1,6 +1,7 @@
 import os
 import sys
 import json
+import subprocess
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import django
 
@@ -6636,6 +6637,41 @@ def run_tests():
     cons_u.delete()
     fd_u64.delete()
     print("✓ Test 64 Passed: Consultant Machine Stats spreadsheet UI, legend, Machine/Shift double-row headers, Dates column, and Treated/New cell format verified.")
+
+    # 65. Test HTTPS Mode Settings, Reverse Proxy Config & LAN Startup Scripts
+    print("\n--- Test 65: HTTPS Mode Settings, Caddyfile & Startup Scripts ---")
+    from pathlib import Path
+    from django.conf import settings as dj_settings
+
+    # Default local HTTP mode preserves secure=False for localhost dev
+    assert dj_settings.USE_HTTPS is False
+
+    # Verify USE_HTTPS=1 in isolated subprocess loads proxy headers & secure cookies cleanly
+    env_https = os.environ.copy()
+    env_https['USE_HTTPS'] = '1'
+    env_https['SERVER_IP'] = '192.168.5.99'
+    env_https['DJANGO_DEBUG'] = '0'
+    check_code = (
+        "import django, os; os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'config.settings'); "
+        "from django.conf import settings; "
+        "assert settings.USE_HTTPS is True; "
+        "assert settings.DEBUG is False; "
+        "assert settings.SESSION_COOKIE_SECURE is True; "
+        "assert settings.CSRF_COOKIE_SECURE is True; "
+        "assert settings.SECURE_PROXY_SSL_HEADER == ('HTTP_X_FORWARDED_PROTO', 'https'); "
+        "assert 'https://192.168.5.99' in settings.CSRF_TRUSTED_ORIGINS; "
+        "print('HTTPS_CONFIG_OK')"
+    )
+    proc_https = subprocess.run([sys.executable, '-c', check_code], env=env_https, capture_output=True, text=True, check=True)
+    assert 'HTTPS_CONFIG_OK' in proc_https.stdout
+
+    # Verify Caddyfile & LAN HTTPS startup scripts exist
+    caddy_txt = Path('Caddyfile').read_text(encoding='utf-8')
+    assert 'tls internal' in caddy_txt
+    assert 'reverse_proxy 127.0.0.1:' in caddy_txt
+    assert Path('start_lan_https_server.bat').exists()
+    assert Path('start_lan_https_server.sh').exists()
+    print("✓ Test 65 Passed: HTTPS settings (USE_HTTPS=1), Caddyfile reverse proxy, and LAN HTTPS startup scripts verified.")
 
     print("\n==================================================")
     print("ALL RADIOTHERAPY SCHEDULER TESTS PASSED (100% GREEN)!")

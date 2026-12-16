@@ -3,11 +3,16 @@ import os
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = 'django-insecure-ebrt-scheduler-kmio-2026-secret-key-salt'
+SECRET_KEY = os.environ.get(
+    'DJANGO_SECRET_KEY',
+    'django-insecure-ebrt-scheduler-kmio-2026-secret-key-salt'
+)
 
-DEBUG = True
+DEBUG = os.environ.get('DJANGO_DEBUG', '1') == '1'
 
-ALLOWED_HOSTS = ['*']
+ALLOWED_HOSTS = [
+    h.strip() for h in os.environ.get('ALLOWED_HOSTS', '*').split(',') if h.strip()
+]
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -85,3 +90,26 @@ LOGIN_REDIRECT_URL = 'dashboard'
 LOGOUT_REDIRECT_URL = 'login'
 
 DATA_UPLOAD_MAX_NUMBER_FIELDS = 10000
+
+# Optional HTTPS / Reverse Proxy Security Settings (enabled when USE_HTTPS=1)
+USE_HTTPS = os.environ.get('USE_HTTPS', '0') == '1'
+if USE_HTTPS:
+    _lan_ip = os.environ.get('SERVER_IP', '192.168.5.99').strip()
+    _https_port = os.environ.get('HTTPS_PORT', '443').strip()
+    _trusted = [
+        f'https://{_lan_ip}',
+        f'https://{_lan_ip}:8443',
+        'https://localhost',
+        'https://127.0.0.1',
+    ]
+    if _https_port and _https_port != '443':
+        _trusted.append(f'https://{_lan_ip}:{_https_port}')
+        _trusted.append(f'https://localhost:{_https_port}')
+        _trusted.append(f'https://127.0.0.1:{_https_port}')
+    _extra = [o.strip() for o in os.environ.get('CSRF_TRUSTED_ORIGINS', '').split(',') if o.strip()]
+    CSRF_TRUSTED_ORIGINS = list(dict.fromkeys(_trusted + _extra))
+
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_SSL_REDIRECT = os.environ.get('SECURE_SSL_REDIRECT', '0') == '1'

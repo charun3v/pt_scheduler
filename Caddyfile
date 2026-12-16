@@ -1,0 +1,14 @@
+{
+    auto_https disable_redirects
+}
+
+https://{$SERVER_IP:192.168.5.99}:{$HTTPS_PORT:443}, https://localhost:{$HTTPS_PORT:443}, https://127.0.0.1:{$HTTPS_PORT:443} {
+    tls internal
+
+    handle_path /static/* {
+        root * ./staticfiles
+        file_server
+    }
+
+    reverse_proxy 127.0.0.1:{$WAITRESS_PORT:8005}
+}

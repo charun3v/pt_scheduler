@@ -82,4 +82,19 @@ If setting up on a fresh machine without `db.sqlite3`:
 python manage.py migrate
 python manage.py seed_reference_data
 ```
-This loads all 7 RBAC roles (with capability flags), all 15 reference lookup tables (Machines, Machine Types, Shifts, Techniques, Special Techniques, Sites, Consultants, Simulated For, Intents, Emergency Reasons, Clinical Units, Designations, Brachy Applicators, Brachy Anaesthesia, Completion Statuses), Machine Mappings, Lookup Defaults, Field Validation rules, and Print Template Settings from `apps/core/fixtures/reference_lookups_and_roles.json`.
+This loads all 9 RBAC roles (including `RT Technician (RTT)` and `Chief RTT`, with capability flags), all 15 reference lookup tables (Machines, Machine Types, Shifts, Techniques, Special Techniques, Sites, Consultants, Simulated For, Intents, Emergency Reasons, Clinical Units, Designations, Brachy Applicators, Brachy Anaesthesia, Completion Statuses), Machine Mappings, Lookup Defaults, Field Validation rules, and Print Template Settings from `apps/core/fixtures/reference_lookups_and_roles.json`.
+
+---
+
+## 4. Enabling HTTPS on Hospital LAN
+
+For multi-computer clinic use on the hospital LAN (`192.168.5.99`), HTTPS encrypts logins and clinical records via **Caddy** in front of Waitress:
+
+1. **Install Caddy once** on the server machine:
+   - Windows: `winget install CaddyServer.Caddy` (or place `caddy.exe` in this folder from `https://caddyserver.com/download`)
+   - Linux: `sudo apt install caddy`
+2. **Allow TCP port `443`** in the server firewall (`New-NetFirewallRule -DisplayName "Scheduler HTTPS" -Direction Inbound -Protocol TCP -LocalPort 443 -Action Allow`).
+3. **Start the HTTPS server**:
+   - Windows: Run **`start_lan_https_server.bat`**
+   - Linux: Run `./start_lan_https_server.sh`
+4. Open **`https://192.168.5.99`** from clinic PCs. *(To remove the one-time browser self-signed certificate warning on clinic PCs, install Caddy's generated `root.crt` into Trusted Root Certification Authorities once per PC.)*
