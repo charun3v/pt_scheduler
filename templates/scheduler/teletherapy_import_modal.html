@@ -1,22 +1,35 @@
-<!-- Teletherapy Bulk Import Modal (Admin Only) -->
+<!-- Unified Bulk Import Modal: Teletherapy, Brachytherapy & Users (Admin Only) -->
 {% if IS_ADMIN_ONLY %}
 <div id="teletherapyImportModal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6); z-index: 99999; align-items: center; justify-content: center; backdrop-filter: blur(2px);">
-    <div style="background: #ffffff; border-radius: 10px; width: 92%; max-width: 580px; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.3); overflow: hidden; animation: modalPop 0.2s ease-out;">
+    <div style="background: #ffffff; border-radius: 10px; width: 92%; max-width: 610px; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.3); overflow: hidden; animation: modalPop 0.2s ease-out;">
         
         <!-- Modal Header -->
         <div style="background: #003366; color: #ffffff; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center;">
             <div style="display: flex; align-items: center; gap: 8px;">
                 <span style="font-size: 18px;">📥</span>
-                <span style="font-size: 15px; font-weight: 700;">Import Teletherapy Data</span>
+                <span id="importModalTitle" style="font-size: 15px; font-weight: 700;">Import Teletherapy Data</span>
                 <span style="background: #fee2e2; color: #991b1b; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 3px;">Admin Only</span>
             </div>
             <button type="button" onclick="closeTeletherapyImportModal()" style="background: none; border: none; color: #ffffff; font-size: 20px; cursor: pointer; line-height: 1; padding: 0 4px;">&times;</button>
         </div>
 
+        <!-- Dataset Type Selector Tabs -->
+        <div style="display: flex; gap: 6px; background: #f1f5f9; padding: 10px 20px 0 20px; border-bottom: 1px solid #cbd5e1;">
+            <button type="button" id="importTabTele" onclick="selectImportDataset('teletherapy')" style="padding: 7px 14px; border: 1px solid #cbd5e1; border-bottom: none; border-radius: 6px 6px 0 0; font-size: 12px; font-weight: 700; cursor: pointer; background: #ffffff; color: #003366;">
+                ⚡ Teletherapy
+            </button>
+            <button type="button" id="importTabBrachy" onclick="selectImportDataset('brachytherapy')" style="padding: 7px 14px; border: 1px solid transparent; border-bottom: none; border-radius: 6px 6px 0 0; font-size: 12px; font-weight: 700; cursor: pointer; background: transparent; color: #475569;">
+                ☢️ Brachytherapy
+            </button>
+            <button type="button" id="importTabUsers" onclick="selectImportDataset('users')" style="padding: 7px 14px; border: 1px solid transparent; border-bottom: none; border-radius: 6px 6px 0 0; font-size: 12px; font-weight: 700; cursor: pointer; background: transparent; color: #475569;">
+                👥 Users
+            </button>
+        </div>
+
         <!-- Modal Body -->
         <div style="padding: 20px;">
-            <p style="font-size: 13px; color: #475569; margin: 0 0 14px 0; line-height: 1.5;">
-                Select an Excel workbook (<strong>.xlsx, .xls</strong>) or <strong>.csv</strong> file formatted according to the standard 21-column template.
+            <p id="importModalDesc" style="font-size: 13px; color: #475569; margin: 0 0 14px 0; line-height: 1.5;">
+                Select an Excel workbook (<strong>.xlsx</strong>) or <strong>.csv</strong> file formatted according to the standard Teletherapy 21-column template.
             </p>
 
             <form id="modalImportForm" onsubmit="submitModalImport(event)" enctype="multipart/form-data">
@@ -30,7 +43,7 @@
                     
                     <div style="font-size: 32px; margin-bottom: 6px;">📄</div>
                     <div style="font-size: 13.5px; font-weight: 700; color: #1e293b;">Click to select file or drag & drop</div>
-                    <div style="font-size: 11.5px; color: #64748b; margin-top: 2px;">Supported: .xlsx, .xls, .csv</div>
+                    <div style="font-size: 11.5px; color: #64748b; margin-top: 2px;">Supported: .xlsx, .csv</div>
                     
                     <input type="file" id="modalFileInput" name="import_file" accept=".xlsx,.xls,.csv" style="display: none;" onchange="handleModalFileSelect(this)">
                     
@@ -40,17 +53,17 @@
                 </div>
 
                 <!-- Info Badges -->
-                <div style="margin-top: 12px; font-size: 11.5px; color: #64748b; background: #f1f5f9; padding: 8px 12px; border-radius: 6px; line-height: 1.5;">
+                <div id="importModalInfoBox" style="margin-top: 12px; font-size: 11.5px; color: #64748b; background: #f1f5f9; padding: 8px 12px; border-radius: 6px; line-height: 1.5;">
                     <div>🛡️ <strong>De-duplication:</strong> Re-importing existing records updates missing fields without creating duplicate patients or courses.</div>
                     <div>🔗 <strong>Multi-Course:</strong> Multiple courses for the same MR Number are safely linked to that patient.</div>
                 </div>
 
                 <!-- Template Download link -->
                 <div style="margin-top: 12px; display: flex; justify-content: space-between; align-items: center; font-size: 12px;">
-                    <a href="{% url 'teletherapy_import_template' %}" style="color: #0369a1; text-decoration: underline; font-weight: 600;">
+                    <a id="importTemplateLink" href="{% url 'teletherapy_import_template' %}" style="color: #0369a1; text-decoration: underline; font-weight: 600;">
                         📥 Download Template (.csv)
                     </a>
-                    <a href="{% url 'teletherapy_import' %}" style="color: #475569; text-decoration: none;">
+                    <a id="importDetailPageLink" href="{% url 'teletherapy_import' %}" style="color: #475569; text-decoration: none;">
                         Detailed Import Page &rarr;
                     </a>
                 </div>
@@ -72,9 +85,92 @@
 </div>
 
 <script>
-function openTeletherapyImportModal() {
+var currentImportDataset = 'teletherapy';
+
+var IMPORT_CONFIGS = {
+    teletherapy: {
+        title: 'Import Teletherapy Data',
+        desc: 'Select an Excel workbook (<strong>.xlsx</strong>) or <strong>.csv</strong> file formatted according to the standard Teletherapy 21-column template.',
+        info: '<div>🛡️ <strong>De-duplication:</strong> Re-importing existing records updates missing fields without creating duplicate patients or courses.</div>' +
+              '<div>🔗 <strong>Multi-Course:</strong> Multiple courses for the same MR Number are safely linked to that patient.</div>',
+        url: "{% url 'teletherapy_import' %}",
+        templateUrl: "{% url 'teletherapy_import_template' %}",
+        templateLabel: '📥 Download Teletherapy Template (.csv)',
+        detailUrl: "{% url 'teletherapy_import' %}",
+        detailLabel: 'Detailed Import Page &rarr;'
+    },
+    brachytherapy: {
+        title: 'Import Brachytherapy Data',
+        desc: 'Select an Excel workbook (<strong>.xlsx</strong>) or <strong>.csv</strong> file with patient, Brachytherapy course, and application session details.',
+        info: '<div>🛡️ <strong>De-duplication:</strong> Matches existing Patients (by MR No), Brachytherapy Courses, and Applications without creating duplicates.</div>' +
+              '<div>🔗 <strong>Multi-Fraction & Multi-Course:</strong> Supports multiple applications per course and multiple Brachytherapy courses under one MR No.</div>',
+        url: "{% url 'brachytherapy_import' %}",
+        templateUrl: "{% url 'brachytherapy_import_template' %}",
+        templateLabel: '📥 Download Brachytherapy Template (.csv)',
+        detailUrl: "{% url 'brachy_calendar' %}",
+        detailLabel: 'Open Brachy Calendar &rarr;'
+    },
+    users: {
+        title: 'Import User Accounts',
+        desc: 'Select an Excel workbook (<strong>.xlsx</strong>) or <strong>.csv</strong> file containing staff usernames, prefixes, full names, emails, and assigned roles.',
+        info: '<div>🛡️ <strong>De-duplication:</strong> Matches existing accounts by Username and updates profile/role metadata without duplicating users.</div>' +
+              '<div>🔐 <strong>Password Safety:</strong> Leave Password blank on existing users to keep their current password unchanged.</div>',
+        url: "{% url 'users_import' %}",
+        templateUrl: "{% url 'users_import_template' %}",
+        templateLabel: '📥 Download Users Template (.csv)',
+        detailUrl: "{% url 'user_list' %}",
+        detailLabel: 'Open User Management &rarr;'
+    }
+};
+
+function selectImportDataset(datasetType) {
+    if (!IMPORT_CONFIGS[datasetType]) {
+        datasetType = 'teletherapy';
+    }
+    currentImportDataset = datasetType;
+    var cfg = IMPORT_CONFIGS[datasetType];
+
+    document.getElementById('importModalTitle').textContent = cfg.title;
+    document.getElementById('importModalDesc').innerHTML = cfg.desc;
+    document.getElementById('importModalInfoBox').innerHTML = cfg.info;
+
+    var tplLink = document.getElementById('importTemplateLink');
+    tplLink.href = cfg.templateUrl;
+    tplLink.textContent = cfg.templateLabel;
+
+    var detailLink = document.getElementById('importDetailPageLink');
+    detailLink.href = cfg.detailUrl;
+    detailLink.innerHTML = cfg.detailLabel;
+
+    var tabIds = {
+        teletherapy: 'importTabTele',
+        brachytherapy: 'importTabBrachy',
+        users: 'importTabUsers'
+    };
+    Object.keys(tabIds).forEach(function(k) {
+        var btn = document.getElementById(tabIds[k]);
+        if (!btn) return;
+        if (k === datasetType) {
+            btn.style.background = '#ffffff';
+            btn.style.color = '#003366';
+            btn.style.borderColor = '#cbd5e1';
+        } else {
+            btn.style.background = 'transparent';
+            btn.style.color = '#475569';
+            btn.style.borderColor = 'transparent';
+        }
+    });
+
+    var resultBox = document.getElementById('modalResultBox');
+    if (resultBox) {
+        resultBox.style.display = 'none';
+    }
+}
+
+function openTeletherapyImportModal(datasetType) {
     var modal = document.getElementById('teletherapyImportModal');
     if (modal) {
+        selectImportDataset(datasetType || 'teletherapy');
         modal.style.display = 'flex';
         document.getElementById('modalResultBox').style.display = 'none';
         document.getElementById('modalFileDisplay').style.display = 'none';
@@ -116,10 +212,11 @@ function submitModalImport(e) {
     e.preventDefault();
     var fileInput = document.getElementById('modalFileInput');
     if (!fileInput.files || fileInput.files.length === 0) {
-        alert('Please select an Excel or CSV file to import.');
+        alert('Please select an Excel (.xlsx) or CSV file to import.');
         return;
     }
 
+    var cfg = IMPORT_CONFIGS[currentImportDataset] || IMPORT_CONFIGS.teletherapy;
     var btn = document.getElementById('modalSubmitBtn');
     var btnText = document.getElementById('modalBtnText');
     var resultBox = document.getElementById('modalResultBox');
@@ -131,7 +228,7 @@ function submitModalImport(e) {
     var formData = new FormData(document.getElementById('modalImportForm'));
     formData.append('is_ajax', '1');
 
-    fetch("{% url 'teletherapy_import' %}", {
+    fetch(cfg.url, {
         method: 'POST',
         headers: {
             'X-Requested-With': 'XMLHttpRequest'
@@ -154,14 +251,44 @@ function submitModalImport(e) {
             resultBox.style.background = '#ecfdf5';
             resultBox.style.border = '1px solid #a7f3d0';
             resultBox.style.color = '#065f46';
-            resultBox.innerHTML = '<strong>✅ Import Successful!</strong><br>' +
-                'Processed <strong>' + data.stats.total_rows + '</strong> rows:<br>' +
-                '• ' + data.stats.patients_created + ' new patients created<br>' +
-                '• ' + data.stats.patients_updated + ' patients updated<br>' +
-                '• ' + data.stats.schedules_created + ' new courses created<br>' +
-                '• ' + data.stats.schedules_updated + ' courses updated<br>' +
-                '• ' + data.stats.schedules_skipped + ' courses unchanged' +
-                (data.errors && data.errors.length > 0 ? '<br><span style="color:#b45309;">⚠️ ' + data.errors.length + ' warning(s) logged</span>' : '') +
+
+            var statsHtml = '';
+            if (currentImportDataset === 'users') {
+                statsHtml =
+                    'Processed <strong>' + data.stats.total_rows + '</strong> rows:<br>' +
+                    '• ' + data.stats.users_created + ' new user account(s) created<br>' +
+                    '• ' + data.stats.users_updated + ' user account(s) updated<br>' +
+                    '• ' + data.stats.users_skipped + ' user account(s) unchanged';
+            } else if (currentImportDataset === 'brachytherapy') {
+                statsHtml =
+                    'Processed <strong>' + data.stats.total_rows + '</strong> rows:<br>' +
+                    '• ' + data.stats.patients_created + ' new patient(s), ' + data.stats.patients_updated + ' updated<br>' +
+                    '• ' + data.stats.schedules_created + ' Brachy course(s) created, ' + data.stats.schedules_updated + ' updated<br>' +
+                    '• ' + data.stats.appointments_created + ' application(s) created, ' + data.stats.appointments_updated + ' updated';
+            } else {
+                statsHtml =
+                    'Processed <strong>' + data.stats.total_rows + '</strong> rows:<br>' +
+                    '• ' + data.stats.patients_created + ' new patients created<br>' +
+                    '• ' + data.stats.patients_updated + ' patients updated<br>' +
+                    '• ' + data.stats.schedules_created + ' new courses created<br>' +
+                    '• ' + data.stats.schedules_updated + ' courses updated<br>' +
+                    '• ' + data.stats.schedules_skipped + ' courses unchanged';
+            }
+
+            var warningsHtml = '';
+            if (data.errors && data.errors.length > 0) {
+                warningsHtml = '<br><span style="color:#b45309; font-weight:600;">⚠️ ' + data.errors.length + ' warning(s) logged:</span><ul style="margin:4px 0 0 18px; padding:0; color:#92400e; font-size:11px;">';
+                data.errors.slice(0, 5).forEach(function(errItem) {
+                    var label = errItem.mr_no || errItem.username || '-';
+                    warningsHtml += '<li>Row ' + errItem.row + ' (' + label + '): ' + errItem.error + '</li>';
+                });
+                if (data.errors.length > 5) {
+                    warningsHtml += '<li>...and ' + (data.errors.length - 5) + ' more</li>';
+                }
+                warningsHtml += '</ul>';
+            }
+
+            resultBox.innerHTML = '<strong>✅ Import Successful!</strong><br>' + statsHtml + warningsHtml +
                 '<div style="margin-top: 8px;"><a href="javascript:location.reload()" style="color: #065f46; font-weight: bold; text-decoration: underline;">Refresh page to view imported data &rarr;</a></div>';
         } else {
             resultBox.style.background = '#fef2f2';

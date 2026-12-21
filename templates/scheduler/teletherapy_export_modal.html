@@ -1,28 +1,41 @@
-<!-- Teletherapy Bulk Export Modal (Admin Only) -->
+<!-- Unified Bulk Export Modal: Teletherapy, Brachytherapy & Users (Admin Only) -->
 {% if IS_ADMIN_ONLY %}
 <div id="teletherapyExportModal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6); z-index: 99999; align-items: center; justify-content: center; backdrop-filter: blur(2px);">
-    <div style="background: #ffffff; border-radius: 10px; width: 92%; max-width: 620px; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.3); overflow: hidden; border: 2px solid #003366; animation: modalPop 0.2s ease-out;">
+    <div style="background: #ffffff; border-radius: 10px; width: 92%; max-width: 640px; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.3); overflow: hidden; border: 2px solid #003366; animation: modalPop 0.2s ease-out;">
         
         <!-- Modal Header -->
         <div style="background: #003366; color: #ffffff; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center;">
             <div style="display: flex; align-items: center; gap: 8px;">
                 <span style="font-size: 18px;">📤</span>
-                <span style="font-size: 15px; font-weight: 700;">Export Radiotherapy Data</span>
+                <span id="exportModalTitle" style="font-size: 15px; font-weight: 700;">Export Radiotherapy Data</span>
                 <span style="background: #fee2e2; color: #991b1b; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 3px;">Admin Only</span>
             </div>
             <button type="button" onclick="closeExportDataModal()" style="background: none; border: none; color: #ffffff; font-size: 22px; cursor: pointer; line-height: 1; padding: 0 4px;">&times;</button>
+        </div>
+
+        <!-- Dataset Type Selector Tabs -->
+        <div style="display: flex; gap: 6px; background: #f1f5f9; padding: 10px 20px 0 20px; border-bottom: 1px solid #cbd5e1;">
+            <button type="button" id="exportTabTele" onclick="selectExportDataset('teletherapy')" style="padding: 7px 14px; border: 1px solid #cbd5e1; border-bottom: none; border-radius: 6px 6px 0 0; font-size: 12px; font-weight: 700; cursor: pointer; background: #ffffff; color: #003366;">
+                ⚡ Teletherapy
+            </button>
+            <button type="button" id="exportTabBrachy" onclick="selectExportDataset('brachytherapy')" style="padding: 7px 14px; border: 1px solid transparent; border-bottom: none; border-radius: 6px 6px 0 0; font-size: 12px; font-weight: 700; cursor: pointer; background: transparent; color: #475569;">
+                ☢️ Brachytherapy
+            </button>
+            <button type="button" id="exportTabUsers" onclick="selectExportDataset('users')" style="padding: 7px 14px; border: 1px solid transparent; border-bottom: none; border-radius: 6px 6px 0 0; font-size: 12px; font-weight: 700; cursor: pointer; background: transparent; color: #475569;">
+                👥 Users
+            </button>
         </div>
 
         <!-- Modal Body Form -->
         <form id="modalExportDataForm" method="GET" action="{% url 'teletherapy_export' %}" target="_blank" style="padding: 20px; margin: 0;">
             <input type="hidden" name="format" id="modalExportFormatInput" value="excel">
 
-            <p style="font-size: 13px; color: #334155; margin: 0 0 14px 0; line-height: 1.5;">
+            <p id="exportModalDesc" style="font-size: 13px; color: #334155; margin: 0 0 14px 0; line-height: 1.5;">
                 Select the <strong>CT Simulation Date range</strong> to filter records for export. The exported Excel workbook includes all 21 clinical fields in the <em>Teletherapy Data</em> sheet along with a comprehensive <em>Data Dictionary</em> sheet.
             </p>
 
-            <!-- Simulation Date Range Inputs (Start Date & End Date) -->
-            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 16px; margin-bottom: 14px;">
+            <!-- PANEL A: Teletherapy Filter Section -->
+            <div id="exportFilterTele" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 16px; margin-bottom: 14px;">
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
                     <div>
                         <label for="modalExportStartSim" style="display: block; font-size: 12px; font-weight: 700; color: #003366; margin-bottom: 4px;">
@@ -54,13 +67,78 @@
                 </div>
             </div>
 
+            <!-- PANEL B: Brachytherapy Filter Section -->
+            <div id="exportFilterBrachy" style="display: none; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 16px; margin-bottom: 14px;">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                    <div>
+                        <label for="modalBrachyStartDate" style="display: block; font-size: 12px; font-weight: 700; color: #003366; margin-bottom: 4px;">
+                            Appointment Start Date:
+                        </label>
+                        <input type="date" name="start_date" id="modalBrachyStartDate" disabled
+                               style="width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 13px; border: 1px solid #707070; border-radius: 4px; background: #ffffff;">
+                        <span style="font-size: 11px; color: #64748b; margin-top: 3px; display: block;">Leave blank for all dates</span>
+                    </div>
+
+                    <div>
+                        <label for="modalBrachyEndDate" style="display: block; font-size: 12px; font-weight: 700; color: #003366; margin-bottom: 4px;">
+                            Appointment End Date:
+                        </label>
+                        <input type="date" name="end_date" id="modalBrachyEndDate" disabled
+                               style="width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 13px; border: 1px solid #707070; border-radius: 4px; background: #ffffff;">
+                        <span style="font-size: 11px; color: #64748b; margin-top: 3px; display: block;">Leave blank for all dates</span>
+                    </div>
+                </div>
+
+                <div style="margin-top: 12px;">
+                    <label for="modalBrachyMachine" style="display: block; font-size: 12px; font-weight: 700; color: #003366; margin-bottom: 4px;">
+                        Brachytherapy Machine:
+                    </label>
+                    <select name="machine_id" id="modalBrachyMachine" disabled style="width: 100%; padding: 7px 10px; font-size: 13px; border: 1px solid #707070; border-radius: 4px; background: #ffffff;">
+                        <option value="">All Brachytherapy Machines</option>
+                    </select>
+                </div>
+
+                <div style="margin-top: 12px; padding-top: 10px; border-top: 1px solid #e2e8f0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
+                    <span style="font-size: 11px; font-weight: 700; color: #475569; margin-right: 2px;">Presets:</span>
+                    <button type="button" onclick="setBrachyExportPreset('this_year')" class="action-ribbon-btn" style="padding: 2px 8px; font-size: 11px; cursor: pointer;">This Year (2026)</button>
+                    <button type="button" onclick="setBrachyExportPreset('this_month')" class="action-ribbon-btn" style="padding: 2px 8px; font-size: 11px; cursor: pointer;">This Month</button>
+                    <button type="button" onclick="setBrachyExportPreset('all')" class="action-ribbon-btn" style="padding: 2px 8px; font-size: 11px; cursor: pointer; color: #0284c7;">All Records</button>
+                </div>
+            </div>
+
+            <!-- PANEL C: Users Filter Section -->
+            <div id="exportFilterUsers" style="display: none; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px 16px; margin-bottom: 14px;">
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                    <div>
+                        <label for="modalUsersRole" style="display: block; font-size: 12px; font-weight: 700; color: #003366; margin-bottom: 4px;">
+                            Filter by Role:
+                        </label>
+                        <select name="role_id" id="modalUsersRole" disabled style="width: 100%; padding: 8px 10px; font-size: 13px; border: 1px solid #707070; border-radius: 4px; background: #ffffff;">
+                            <option value="">All Roles</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="modalUsersStatus" style="display: block; font-size: 12px; font-weight: 700; color: #003366; margin-bottom: 4px;">
+                            Account Status:
+                        </label>
+                        <select name="status" id="modalUsersStatus" disabled style="width: 100%; padding: 8px 10px; font-size: 13px; border: 1px solid #707070; border-radius: 4px; background: #ffffff;">
+                            <option value="all">All User Accounts</option>
+                            <option value="approved">Approved Only</option>
+                            <option value="pending">Pending Approval</option>
+                            <option value="active">Active Only</option>
+                            <option value="inactive">Inactive Only</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
             <!-- Workbook Structure Info Callout -->
-            <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; padding: 12px 14px; font-size: 12px; color: #166534; line-height: 1.5; margin-bottom: 16px;">
+            <div id="exportModalStructureBox" style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 6px; padding: 12px 14px; font-size: 12px; color: #166534; line-height: 1.5; margin-bottom: 16px;">
                 <div style="font-weight: 700; margin-bottom: 4px; display: flex; align-items: center; gap: 6px;">
                     <span style="font-size: 14px;">📊</span>
                     <span>Excel Workbook Sheets (.xlsx)</span>
                 </div>
-                <div>• <strong>Sheet 1 ("Teletherapy Data"):</strong> 21 clinical fields matching the template (MR No, Patient Name, Age, Sex, Date of Sim, Diagnosis, Site, Laterality, Phone, Intent, Unit, Consultant, Machine, Start Date, Shift, Dose, Fractions, Technique, Jr Resident, Simulated For, RT No).</div>
+                <div id="exportModalSheet1Desc">• <strong>Sheet 1 ("Teletherapy Data"):</strong> 21 clinical fields matching the template (MR No, Patient Name, Age, Sex, Date of Sim, Diagnosis, Site, Laterality, Phone, Intent, Unit, Consultant, Machine, Start Date, Shift, Dose, Fractions, Technique, Jr Resident, Simulated For, RT No).</div>
                 <div style="margin-top: 3px;">• <strong>Sheet 2 ("Data Dictionary"):</strong> Detailed metadata specifying column definitions, data types, mandatory flags, format examples, and permissible lookup values.</div>
             </div>
 
@@ -82,8 +160,115 @@
 </div>
 
 <script>
-    // Open Export Data Modal and initialize simulation dates
-    function openExportDataModal(startSim, endSim) {
+    var currentExportDataset = 'teletherapy';
+
+    var EXPORT_CONFIGS = {
+        teletherapy: {
+            title: 'Export Radiotherapy Data',
+            action: "{% url 'teletherapy_export' %}",
+            desc: 'Select the <strong>CT Simulation Date range</strong> to filter records for export. The exported Excel workbook includes all 21 clinical fields in the <em>Teletherapy Data</em> sheet along with a comprehensive <em>Data Dictionary</em> sheet.',
+            sheet1: '• <strong>Sheet 1 ("Teletherapy Data"):</strong> 21 clinical fields matching the template (MR No, Patient Name, Age, Sex, Date of Sim, Diagnosis, Site, Laterality, Phone, Intent, Unit, Consultant, Machine, Start Date, Shift, Dose, Fractions, Technique, Jr Resident, Simulated For, RT No).'
+        },
+        brachytherapy: {
+            title: 'Export Brachytherapy Data',
+            action: "{% url 'brachytherapy_export' %}",
+            desc: 'Filter by <strong>Appointment Date range</strong> or Brachytherapy machine (or leave blank to export all Brachytherapy courses and sessions) with a complete <em>Data Dictionary</em>.',
+            sheet1: '• <strong>Sheet 1 ("Brachytherapy Data"):</strong> 24 fields covering Patient demographics, Brachytherapy Course Tag, Machine, Applicator Type, Anaesthesia, Application No, Appointment Date, Dose, Status, and Remarks.'
+        },
+        users: {
+            title: 'Export User Accounts',
+            action: "{% url 'users_export' %}",
+            desc: 'Export departmental user accounts and RBAC role assignments. For security, existing passwords are never exported (blank column ready for safe re-import).',
+            sheet1: '• <strong>Sheet 1 ("Users Data"):</strong> Username, Prefix, First Name, Last Name, Email, Role, Approval Status, Active Status, Dashboard Visibility, and blank Password column.'
+        }
+    };
+
+    function _setContainerInputsDisabled(containerId, disabled) {
+        var el = document.getElementById(containerId);
+        if (!el) return;
+        el.style.display = disabled ? 'none' : 'block';
+        var fields = el.querySelectorAll('input, select');
+        for (var i = 0; i < fields.length; i++) {
+            fields[i].disabled = disabled;
+        }
+    }
+
+    var _brachyMetaLoaded = false;
+    var _usersMetaLoaded = false;
+
+    function _loadExportMeta(datasetType) {
+        if (datasetType === 'brachytherapy' && !_brachyMetaLoaded) {
+            _brachyMetaLoaded = true;
+            fetch("{% url 'brachytherapy_export' %}?meta=1")
+                .then(function(r) { return r.json(); })
+                .then(function(d) {
+                    var sel = document.getElementById('modalBrachyMachine');
+                    if (sel && d.machines) {
+                        d.machines.forEach(function(m) {
+                            var opt = document.createElement('option');
+                            opt.value = m.id;
+                            opt.textContent = m.name;
+                            sel.appendChild(opt);
+                        });
+                    }
+                }).catch(function() {});
+        } else if (datasetType === 'users' && !_usersMetaLoaded) {
+            _usersMetaLoaded = true;
+            fetch("{% url 'users_export' %}?meta=1")
+                .then(function(r) { return r.json(); })
+                .then(function(d) {
+                    var sel = document.getElementById('modalUsersRole');
+                    if (sel && d.roles) {
+                        d.roles.forEach(function(roleItem) {
+                            var opt = document.createElement('option');
+                            opt.value = roleItem.role_id;
+                            opt.textContent = roleItem.role_name;
+                            sel.appendChild(opt);
+                        });
+                    }
+                }).catch(function() {});
+        }
+    }
+
+    function selectExportDataset(datasetType) {
+        if (!EXPORT_CONFIGS[datasetType]) {
+            datasetType = 'teletherapy';
+        }
+        currentExportDataset = datasetType;
+        var cfg = EXPORT_CONFIGS[datasetType];
+
+        document.getElementById('exportModalTitle').textContent = cfg.title;
+        document.getElementById('exportModalDesc').innerHTML = cfg.desc;
+        document.getElementById('exportModalSheet1Desc').innerHTML = cfg.sheet1;
+        document.getElementById('modalExportDataForm').action = cfg.action;
+
+        _setContainerInputsDisabled('exportFilterTele', datasetType !== 'teletherapy');
+        _setContainerInputsDisabled('exportFilterBrachy', datasetType !== 'brachytherapy');
+        _setContainerInputsDisabled('exportFilterUsers', datasetType !== 'users');
+        _loadExportMeta(datasetType);
+
+        var tabIds = {
+            teletherapy: 'exportTabTele',
+            brachytherapy: 'exportTabBrachy',
+            users: 'exportTabUsers'
+        };
+        Object.keys(tabIds).forEach(function(k) {
+            var btn = document.getElementById(tabIds[k]);
+            if (!btn) return;
+            if (k === datasetType) {
+                btn.style.background = '#ffffff';
+                btn.style.color = '#003366';
+                btn.style.borderColor = '#cbd5e1';
+            } else {
+                btn.style.background = 'transparent';
+                btn.style.color = '#475569';
+                btn.style.borderColor = 'transparent';
+            }
+        });
+    }
+
+    // Open Export Data Modal and initialize dates/dataset type
+    function openExportDataModal(startSim, endSim, datasetType) {
         var modal = document.getElementById('teletherapyExportModal');
         if (!modal) return;
 
@@ -94,20 +279,17 @@
             startInput.value = startSim;
             endInput.value = endSim;
         } else if (!startInput.value || !endInput.value) {
-            // Default to start of current year (2026-01-01) and today
             var now = new Date();
             var year = now.getFullYear();
             var month = String(now.getMonth() + 1).padStart(2, '0');
             var day = String(now.getDate()).padStart(2, '0');
-            var todayStr = year + '-' + month + '-' + day;
-            var startOfYearStr = year + '-01-01';
-
-            startInput.value = startOfYearStr;
-            endInput.value = todayStr;
+            startInput.value = year + '-01-01';
+            endInput.value = year + '-' + month + '-' + day;
         }
 
         startInput.required = true;
         endInput.required = true;
+        selectExportDataset(datasetType || 'teletherapy');
         modal.style.display = 'flex';
     }
 
@@ -160,17 +342,46 @@
         }
     }
 
+    function setBrachyExportPreset(preset) {
+        var startInput = document.getElementById('modalBrachyStartDate');
+        var endInput = document.getElementById('modalBrachyEndDate');
+        var now = new Date();
+        var year = now.getFullYear();
+        var month = String(now.getMonth() + 1).padStart(2, '0');
+        var day = String(now.getDate()).padStart(2, '0');
+        var todayStr = year + '-' + month + '-' + day;
+
+        if (preset === 'this_year') {
+            startInput.value = year + '-01-01';
+            endInput.value = year + '-12-31';
+        } else if (preset === 'this_month') {
+            startInput.value = year + '-' + month + '-01';
+            endInput.value = todayStr;
+        } else {
+            startInput.value = '';
+            endInput.value = '';
+        }
+    }
+
     function submitModalExport(format) {
         var form = document.getElementById('modalExportDataForm');
         var formatInput = document.getElementById('modalExportFormatInput');
         formatInput.value = format || 'excel';
 
-        var startInput = document.getElementById('modalExportStartSim');
-        var endInput = document.getElementById('modalExportEndSim');
-
-        if (startInput.value && endInput.value && startInput.value > endInput.value) {
-            alert('Simulation Start Date cannot be later than Simulation End Date.');
-            return false;
+        if (currentExportDataset === 'teletherapy') {
+            var startInput = document.getElementById('modalExportStartSim');
+            var endInput = document.getElementById('modalExportEndSim');
+            if (startInput.value && endInput.value && startInput.value > endInput.value) {
+                alert('Simulation Start Date cannot be later than Simulation End Date.');
+                return false;
+            }
+        } else if (currentExportDataset === 'brachytherapy') {
+            var bStart = document.getElementById('modalBrachyStartDate');
+            var bEnd = document.getElementById('modalBrachyEndDate');
+            if (bStart.value && bEnd.value && bStart.value > bEnd.value) {
+                alert('Appointment Start Date cannot be later than Appointment End Date.');
+                return false;
+            }
         }
 
         form.submit();

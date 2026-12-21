@@ -168,7 +168,15 @@
                 Interactive visual monthly calendar of all brachytherapy fractions and applicator procedures.
             </div>
         </div>
-        <div style="display: flex; gap: 10px; align-items: center;">
+        <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+            {% if IS_ADMIN_ONLY %}
+            <button type="button" onclick="openTeletherapyImportModal('brachytherapy')" class="btn" style="background: #ecfdf5; color: #047857; border: 1px solid #10b981; padding: 7px 12px; border-radius: 4px; font-size: 12px; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;" title="Import Brachytherapy records from Excel or CSV">
+                <span>📥</span> Import Brachy
+            </button>
+            <button type="button" onclick="openExportDataModal(null, null, 'brachytherapy')" class="btn" style="background: #f0f9ff; color: #0369a1; border: 1px solid #0284c7; padding: 7px 12px; border-radius: 4px; font-size: 12px; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 5px;" title="Export Brachytherapy records to Excel or CSV">
+                <span>📤</span> Export Brachy
+            </button>
+            {% endif %}
             <button type="button" onclick="openDateQueryModal();" class="btn" style="background: #0284c7; color: #ffffff; border: none; padding: 7px 14px; border-radius: 4px; font-size: 12.5px; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
                 <span>📋</span> View Patients by Date
             </button>

@@ -1,5 +1,6 @@
 from django.urls import path
 from . import views
+from . import user_io
 
 urlpatterns = [
     path('login/', views.login_view, name='login'),
@@ -8,6 +9,9 @@ urlpatterns = [
     path('', views.dashboard_view, name='dashboard'),
     path('dashboard/', views.dashboard_view, name='dashboard_alias'),
     path('users/', views.user_list_view, name='user_list'),
+    path('users/import/', user_io.users_import_view, name='users_import'),
+    path('users/export/', user_io.users_export_view, name='users_export'),
+    path('users/import-template/', user_io.users_import_template_view, name='users_import_template'),
     path('users/new/', views.user_create_view, name='user_create'),
     path('users/<int:user_id>/edit/', views.user_edit_view, name='user_edit'),
     path('users/<int:user_id>/toggle-active/', views.user_toggle_active_view, name='user_toggle_active'),

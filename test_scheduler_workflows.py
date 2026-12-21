@@ -1,7 +1,10 @@
 import os
 import sys
+import io
 import json
 import subprocess
+import openpyxl
+from django.core.files.uploadedfile import SimpleUploadedFile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import django
 
@@ -6672,6 +6675,194 @@ def run_tests():
     assert Path('start_lan_https_server.bat').exists()
     assert Path('start_lan_https_server.sh').exists()
     print("✓ Test 65 Passed: HTTPS settings (USE_HTTPS=1), Caddyfile reverse proxy, and LAN HTTPS startup scripts verified.")
+
+    # ==========================================
+    # TEST 66: Brachytherapy Bulk Import, De-duplication, Multi-Course/Fraction & Export (Admin Only)
+    # ==========================================
+    print("\n--- Test 66: Brachytherapy Bulk Import, Multi-Course, Export & Admin Access Control ---")
+    Patient.objects.filter(mr_no__in=[9999661, 9999662]).delete()
+    adm66 = User.objects.filter(profile__role__role_name='Admin').first() or admin_user
+    sub66 = User.objects.filter(profile__role__role_name='SubAdmin').first() or subadmin_user
+
+    # 1. SubAdmin blocked from Brachytherapy import, export, and template endpoints
+    c_non_adm66 = Client()
+    c_non_adm66.force_login(sub66)
+    assert c_non_adm66.get('/scheduler/brachytherapy/export/?format=excel').status_code == 302
+    assert c_non_adm66.get('/scheduler/brachytherapy/import-template/').status_code == 302
+    assert c_non_adm66.post('/scheduler/brachytherapy/import/', {'is_ajax': '1'}, HTTP_X_REQUESTED_WITH='XMLHttpRequest').status_code == 403
+
+    # 2. Admin can download Brachytherapy template and view Import/Export buttons on Brachy Calendar
+    c_adm66 = Client()
+    c_adm66.force_login(adm66)
+    resp_br_tpl = c_adm66.get('/scheduler/brachytherapy/import-template/')
+    assert resp_br_tpl.status_code == 200
+    assert 'Brachytherapy_Import_Template.csv' in resp_br_tpl['Content-Disposition']
+    tpl_txt66 = resp_br_tpl.content.decode('utf-8-sig')
+    assert 'MR_No' in tpl_txt66 and 'Applicator_Type' in tpl_txt66 and 'Appointment_Date' in tpl_txt66
+
+    resp_br_cal66 = c_adm66.get('/scheduler/brachytherapy/calendar/')
+    assert resp_br_cal66.status_code == 200
+    cal_html66 = resp_br_cal66.content.decode('utf-8')
+    assert "openTeletherapyImportModal('brachytherapy')" in cal_html66
+    assert "openExportDataModal(null, null, 'brachytherapy')" in cal_html66
+
+    # 3. Import XLSX with 2 sessions in Course 1 AND 1 session in Course 2 under the SAME MR_No
+    wb_br = openpyxl.Workbook()
+    ws_br = wb_br.active
+    ws_br.title = 'Brachytherapy Data'
+    ws_br.append([
+        'MR_No', 'Pt_name', 'Age', 'Sex', 'Diagnosis', 'Site_of_treatment',
+        'Phone_no', 'Unit', 'Primary Consultant', 'RT_No', 'Intent',
+        'Machine', 'Course_Tag', 'Applicator_Type', 'Anesthesia_Type',
+        'Application_No', 'Appointment_Date', 'Dose_planned', 'No_of_fractions',
+        'Fractions_Treated', 'Status', 'Completion_Status', 'Jr_Resident', 'Remarks'
+    ])
+    ws_br.append([
+        9999661, 'BRACHY MULTI COURSE PT', 52, 'F', 'CA CERVIX', 'Pelvis',
+        '9811112222', 'II', 'Dr. Tanvir', 'RT6601', 'Radical',
+        'Gammamed SCI', 'Primary Brachy', 'ICA', 'Spinal',
+        1, '2026-11-10', 21.0, 3, 1, 'Scheduled', 'Ongoing', 'Dr. ResA', 'Session 1'
+    ])
+    ws_br.append([
+        9999661, 'BRACHY MULTI COURSE PT', 52, 'F', 'CA CERVIX', 'Pelvis',
+        '9811112222', 'II', 'Dr. Tanvir', 'RT6601', 'Radical',
+        'Gammamed SCI', 'Primary Brachy', 'ICA', 'Not Required',
+        2, '2026-11-12', 21.0, 3, 1, 'Scheduled', 'Ongoing', 'Dr. ResA', 'Session 2'
+    ])
+    ws_br.append([
+        9999661, 'BRACHY MULTI COURSE PT', 52, 'F', 'CA CERVIX', 'Pelvis',
+        '9811112222', 'II', 'Dr. Tanvir', 'RT6601', 'Palliative',
+        'Gammamed SCI', 'Re-Irradiation Course', 'ISBT', 'GA',
+        1, '2026-12-01', 14.0, 2, 1, 'Scheduled', 'Ongoing', 'Dr. ResB', 'Second Course Session 1'
+    ])
+    buf_br = io.BytesIO()
+    wb_br.save(buf_br)
+    buf_br.seek(0)
+
+    up_br1 = SimpleUploadedFile('brachy_test.xlsx', buf_br.getvalue(), content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    resp_imp_br1 = c_adm66.post('/scheduler/brachytherapy/import/', {'import_file': up_br1, 'is_ajax': '1'}, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+    assert resp_imp_br1.status_code == 200
+    j_br1 = resp_imp_br1.json()
+    assert j_br1['success'] is True, f"Brachy import failed: {j_br1}"
+    assert j_br1['stats']['patients_created'] == 1
+    assert j_br1['stats']['schedules_created'] == 2
+    assert j_br1['stats']['appointments_created'] == 3
+
+    pt66 = Patient.objects.get(mr_no=9999661)
+    assert pt66.schedules.filter(treatment_type='Brachytherapy').count() == 2
+    assert BrachytherapyAppointment.objects.filter(patient=pt66).count() == 3
+
+    # 4. Re-import same file -> zero duplicate patients/courses/appointments created
+    up_br2 = SimpleUploadedFile('brachy_test.xlsx', buf_br.getvalue(), content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    resp_imp_br2 = c_adm66.post('/scheduler/brachytherapy/import/', {'import_file': up_br2, 'is_ajax': '1'}, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+    assert resp_imp_br2.status_code == 200
+    j_br2 = resp_imp_br2.json()
+    assert j_br2['success'] is True
+    assert j_br2['stats']['patients_created'] == 0
+    assert j_br2['stats']['schedules_created'] == 0
+    assert j_br2['stats']['appointments_created'] == 0
+    assert Patient.objects.filter(mr_no=9999661).count() == 1
+    assert BrachytherapyAppointment.objects.filter(patient=pt66).count() == 3
+
+    # 5. Export Brachytherapy to Excel (with Data Dictionary) & CSV with date range filter
+    resp_exp_br_xlsx = c_adm66.get('/scheduler/brachytherapy/export/?format=excel&start_date=2026-11-01&end_date=2026-11-30')
+    assert resp_exp_br_xlsx.status_code == 200
+    wb_exp_br = openpyxl.load_workbook(io.BytesIO(resp_exp_br_xlsx.content))
+    assert 'Brachytherapy Data' in wb_exp_br.sheetnames
+    assert 'Data Dictionary' in wb_exp_br.sheetnames
+    ws_exp_br = wb_exp_br['Brachytherapy Data']
+    exp_mrs = [ws_exp_br.cell(row=r, column=1).value for r in range(2, ws_exp_br.max_row + 1)]
+    assert exp_mrs.count(9999661) == 2, f"Expected 2 Nov appointments in filtered export, got {exp_mrs}"
+
+    resp_exp_br_csv = c_adm66.get('/scheduler/brachytherapy/export/?format=csv&start_date=2026-12-01&end_date=2026-12-31')
+    assert resp_exp_br_csv.status_code == 200
+    csv_br_txt = resp_exp_br_csv.content.decode('utf-8-sig')
+    assert '9999661' in csv_br_txt and 'Re-Irradiation Course' in csv_br_txt
+
+    pt66.delete()
+    print("✓ Test 66 Passed: Brachytherapy bulk import, de-duplication, multi-course/fraction support, 2-sheet Excel & CSV export, and Admin-only RBAC verified.")
+
+    # ==========================================
+    # TEST 67: Users Bulk Import, De-duplication, Password Safety & Export (Admin Only)
+    # ==========================================
+    print("\n--- Test 67: Users Bulk Import, De-duplication, Role Lookup, Password Safety & Export ---")
+    User.objects.filter(username__in=['imp_user_cons1', 'imp_user_rtt1']).delete()
+
+    # 1. SubAdmin blocked from Users import, export, and template endpoints
+    assert c_non_adm66.get('/users/export/?format=excel').status_code == 302
+    assert c_non_adm66.get('/users/import-template/').status_code == 302
+    assert c_non_adm66.post('/users/import/', {'is_ajax': '1'}, HTTP_X_REQUESTED_WITH='XMLHttpRequest').status_code == 403
+
+    # 2. Admin can download Users template and view Import/Export buttons on User List
+    resp_u_tpl = c_adm66.get('/users/import-template/')
+    assert resp_u_tpl.status_code == 200
+    assert 'Users_Import_Template.csv' in resp_u_tpl['Content-Disposition']
+    assert 'Username' in resp_u_tpl.content.decode('utf-8-sig')
+
+    resp_ul67 = c_adm66.get('/users/')
+    assert resp_ul67.status_code == 200
+    ul_html67 = resp_ul67.content.decode('utf-8')
+    assert "openTeletherapyImportModal('users')" in ul_html67
+    assert "openExportDataModal(null, null, 'users')" in ul_html67
+
+    # 3. Import Users CSV with Role lookup & initial passwords
+    csv_users_payload = (
+        "Username,Prefix,First_Name,Last_Name,Email,Role,Is_Approved,Is_Active,Is_Hidden_From_Dashboard,Password\n"
+        "IMP_User_Cons1,Dr.,Imported Consultant,Test,cons1@kmio.org,Consultant,Yes,Yes,No,SecretPass1!\n"
+        "imp_user_rtt1,Mr,Imported RTT,,rtt1@kmio.org,RT Technician,Yes,Yes,No,SecretPass2!\n"
+    ).encode('utf-8')
+    up_u1 = SimpleUploadedFile('users_import.csv', csv_users_payload, content_type='text/csv')
+    resp_imp_u1 = c_adm66.post('/users/import/', {'import_file': up_u1, 'is_ajax': '1'}, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+    assert resp_imp_u1.status_code == 200
+    j_u1 = resp_imp_u1.json()
+    assert j_u1['success'] is True, f"Users import failed: {j_u1}"
+    assert j_u1['stats']['users_created'] == 2
+
+    u_cons1 = User.objects.get(username='imp_user_cons1')
+    u_rtt1 = User.objects.get(username='imp_user_rtt1')
+    assert u_cons1.profile.role.role_name == 'Consultant'
+    assert u_cons1.check_password('SecretPass1!') is True
+    assert u_rtt1.profile.role.role_name == 'RT Technician (RTT)'
+    assert u_rtt1.check_password('SecretPass2!') is True
+
+    # 4. Re-import with updated First_Name and BLANK Password -> updates profile, does NOT duplicate or clear password
+    csv_users_update = (
+        "Username,Prefix,First_Name,Last_Name,Email,Role,Is_Approved,Is_Active,Is_Hidden_From_Dashboard,Password\n"
+        "imp_user_cons1,Dr.,Updated Consultant Name,Test,cons1@kmio.org,Consultant,Yes,Yes,No,\n"
+        "imp_user_rtt1,Mr,Imported RTT,,rtt1@kmio.org,RT Technician,Yes,Yes,No,\n"
+    ).encode('utf-8')
+    up_u2 = SimpleUploadedFile('users_update.csv', csv_users_update, content_type='text/csv')
+    resp_imp_u2 = c_adm66.post('/users/import/', {'import_file': up_u2, 'is_ajax': '1'}, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+    assert resp_imp_u2.status_code == 200
+    j_u2 = resp_imp_u2.json()
+    assert j_u2['success'] is True
+    assert j_u2['stats']['users_created'] == 0
+    assert j_u2['stats']['users_updated'] == 1
+    assert j_u2['stats']['users_skipped'] == 1
+
+    u_cons1.refresh_from_db()
+    assert u_cons1.first_name == 'Updated Consultant Name'
+    assert u_cons1.check_password('SecretPass1!') is True, "Blank password in import must preserve existing user password"
+
+    # 5. Export Users to Excel (with Data Dictionary, Password column blank) & CSV filtered by Role
+    resp_exp_u_xlsx = c_adm66.get('/users/export/?format=excel&status=all')
+    assert resp_exp_u_xlsx.status_code == 200
+    wb_exp_u = openpyxl.load_workbook(io.BytesIO(resp_exp_u_xlsx.content))
+    assert 'Users Data' in wb_exp_u.sheetnames
+    assert 'Data Dictionary' in wb_exp_u.sheetnames
+    ws_exp_u = wb_exp_u['Users Data']
+    user_rows = {ws_exp_u.cell(row=r, column=1).value: ws_exp_u.cell(row=r, column=10).value for r in range(2, ws_exp_u.max_row + 1)}
+    assert 'imp_user_cons1' in user_rows
+    assert user_rows['imp_user_cons1'] in (None, ''), "Exported Password column must stay blank for security"
+
+    rtt_role_id = Role.objects.get(role_name='RT Technician (RTT)').role_id
+    resp_exp_u_csv = c_adm66.get(f'/users/export/?format=csv&role_id={rtt_role_id}')
+    assert resp_exp_u_csv.status_code == 200
+    csv_u_txt = resp_exp_u_csv.content.decode('utf-8-sig')
+    assert 'imp_user_rtt1' in csv_u_txt and 'imp_user_cons1' not in csv_u_txt
+
+    User.objects.filter(username__in=['imp_user_cons1', 'imp_user_rtt1']).delete()
+    print("✓ Test 67 Passed: Users bulk import, de-duplication, role lookup, password safety, 2-sheet Excel & CSV export, and Admin-only RBAC verified.")
 
     print("\n==================================================")
     print("ALL RADIOTHERAPY SCHEDULER TESTS PASSED (100% GREEN)!")

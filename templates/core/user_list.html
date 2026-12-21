@@ -16,6 +16,12 @@
         </div>
         <div style="display: flex; gap: 6px; align-items: center;">
             {% if is_admin %}
+                <button type="button" onclick="openTeletherapyImportModal('users')" class="action-ribbon-btn" style="padding: 4px 10px; font-size: 11px; font-weight: bold; background: #ecfdf5; color: #047857; border-color: #10b981; cursor: pointer;" title="Bulk Import User Accounts from Excel/CSV">
+                    📥 Import Users
+                </button>
+                <a href="javascript:void(0)" onclick="openExportDataModal(null, null, 'users')" class="action-ribbon-btn" style="padding: 4px 10px; font-size: 11px; font-weight: bold; background: #f0f9ff; color: #0369a1; border-color: #0284c7; text-decoration: none; cursor: pointer;" title="Export User Accounts to Excel/CSV">
+                    📤 Export Users
+                </a>
                 {% if show_hidden_accounts %}
                 <a href="{% url 'user_list' %}" class="action-ribbon-btn" style="padding: 4px 10px; font-size: 11px; font-weight: bold; background: #e0f2fe; color: #0369a1; border-color: #7dd3fc;">
                     ← Back to Active Accounts

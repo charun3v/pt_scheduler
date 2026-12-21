@@ -1,6 +1,7 @@
 from django.urls import path
 from . import views
 from . import rtt_views
+from . import brachy_io
 from apps.reports import views as report_views
 
 urlpatterns = [
@@ -31,6 +32,11 @@ urlpatterns = [
     path('teletherapy/import/', views.teletherapy_import_view, name='teletherapy_import'),
     path('teletherapy/export/', views.teletherapy_export_view, name='teletherapy_export'),
     path('teletherapy/import-template/', views.teletherapy_import_template_view, name='teletherapy_import_template'),
+
+    # Brachytherapy Bulk Data Import & Export (Admin Only)
+    path('brachytherapy/import/', brachy_io.brachytherapy_import_view, name='brachytherapy_import'),
+    path('brachytherapy/export/', brachy_io.brachytherapy_export_view, name='brachytherapy_export'),
+    path('brachytherapy/import-template/', brachy_io.brachytherapy_import_template_view, name='brachytherapy_import_template'),
 
     # API endpoints
     path('api/machine-options/<int:machine_id>/', views.get_machine_options_api, name='api_machine_options'),
