@@ -278,15 +278,11 @@
                     📥 Download .xlsx
                 </a>
                 {% if IS_ADMIN_ONLY %}
-                <button type="button" onclick="openTeletherapyImportModal()" class="action-ribbon-btn"
+                <button type="button" onclick="openDataTransferModal()" class="action-ribbon-btn"
                         style="background: #ecfdf5; color: #047857; border-color: #10b981; padding: 5px 12px; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;"
-                        title="Bulk Import Teletherapy Data from Excel or CSV (Admin Only)">
-                    📥 Import Data
+                        title="Data Transfer Hub: Import, Export & Automated Backup (Admin Only)">
+                    🔄 Data Transfer
                 </button>
-                <a href="javascript:void(0)" onclick="openExportDataModal()"
-                   class="action-ribbon-btn" style="background: #f0f9ff; color: #0369a1; border-color: #0284c7; padding: 5px 12px; font-weight: bold; text-decoration: none; cursor: pointer;" title="Export Teletherapy Data with Simulation Date Filter & Data Dictionary">
-                    📤 Export Data
-                </a>
                 {% endif %}
             </div>
         </div>

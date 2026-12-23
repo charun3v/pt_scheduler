@@ -316,3 +316,84 @@ class LookupDefault(models.Model):
 
     def __str__(self):
         return f"{self.category} -> {self.default_id}"
+
+
+class BackupConfig(models.Model):
+    """
+    Admin-configurable automated backup configuration (Data Transfer & Backup Hub).
+    Stores backup frequency, up to 2 destination folder paths, included datasets,
+    and last execution status.
+    """
+    FREQUENCY_CHOICES = [
+        ('every_30_min', 'Every 30 Minutes'),
+        ('hourly', 'Every 1 Hour'),
+        ('every_6_hours', 'Every 6 Hours'),
+        ('every_12_hours', 'Every 12 Hours'),
+        ('daily', 'Daily (Every 24 Hours)'),
+        ('weekly', 'Weekly (Every 7 Days)'),
+        ('custom_hours', 'Custom Interval (Hours)'),
+    ]
+
+    is_enabled = models.BooleanField(default=False, verbose_name="Enable Automated Backup")
+    frequency = models.CharField(max_length=30, choices=FREQUENCY_CHOICES, default='daily', verbose_name="Backup Frequency")
+    custom_interval_hours = models.PositiveIntegerField(default=24, verbose_name="Custom Interval (Hours)")
+    folder_1 = models.CharField(max_length=500, blank=True, default='', verbose_name="Backup Folder 1 (Primary)")
+    folder_2 = models.CharField(max_length=500, blank=True, default='', verbose_name="Backup Folder 2 (Secondary)")
+    include_teletherapy = models.BooleanField(default=True, verbose_name="Include Teletherapy Data (.xlsx)")
+    include_brachytherapy = models.BooleanField(default=True, verbose_name="Include Brachytherapy Data (.xlsx)")
+    include_users = models.BooleanField(default=True, verbose_name="Include Users Data (.xlsx)")
+    include_database = models.BooleanField(default=True, verbose_name="Include Full SQLite Database (.sqlite3)")
+    last_run_at = models.DateTimeField(null=True, blank=True, verbose_name="Last Backup Timestamp")
+    last_status = models.CharField(max_length=30, default='Never', verbose_name="Last Backup Status")
+    last_message = models.TextField(blank=True, default='', verbose_name="Last Backup Details")
+    updated_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='backup_config_updates')
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "Automated Backup Configuration"
+        verbose_name_plural = "Automated Backup Configurations"
+
+    def __str__(self):
+        return f"Backup Config ({'Active' if self.is_enabled else 'Paused'} — {self.get_frequency_display()})"
+
+    def get_interval_timedelta(self):
+        from datetime import timedelta
+        mapping = {
+            'every_30_min': timedelta(minutes=30),
+            'hourly': timedelta(hours=1),
+            'every_6_hours': timedelta(hours=6),
+            'every_12_hours': timedelta(hours=12),
+            'daily': timedelta(days=1),
+            'weekly': timedelta(days=7),
+        }
+        if self.frequency in mapping:
+            return mapping[self.frequency]
+        hrs = max(1, int(self.custom_interval_hours or 24))
+        return timedelta(hours=hrs)
+
+    def is_due(self, now=None):
+        if not self.is_enabled:
+            return False
+        now = now or timezone.now()
+        if not self.last_run_at:
+            return True
+        return (now - self.last_run_at) >= self.get_interval_timedelta()
+
+    @property
+    def next_run_at(self):
+        if not self.is_enabled:
+            return None
+        if not self.last_run_at:
+            return timezone.now()
+        return self.last_run_at + self.get_interval_timedelta()
+
+    @classmethod
+    def get_active(cls):
+        from django.conf import settings
+        import os
+        obj = cls.objects.first()
+        if not obj:
+            default_f1 = os.path.join(str(settings.BASE_DIR), 'backups', 'primary')
+            default_f2 = os.path.join(str(settings.BASE_DIR), 'backups', 'secondary')
+            obj = cls.objects.create(folder_1=default_f1, folder_2=default_f2)
+        return obj

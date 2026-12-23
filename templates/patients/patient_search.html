@@ -9,12 +9,9 @@
         <h2 style="margin: 0; font-size: 18px; color: #003366;">🔍 Patient Registry Search</h2>
         <div style="display: flex; gap: 8px; align-items: center;">
             {% if IS_ADMIN_ONLY %}
-            <button type="button" onclick="openTeletherapyImportModal()" class="action-ribbon-btn" style="background: #ecfdf5; color: #047857; font-weight: bold; border-color: #10b981; padding: 6px 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;">
-                <span>📥 Import Data</span>
+            <button type="button" onclick="openDataTransferModal()" class="action-ribbon-btn" style="background: #ecfdf5; color: #047857; font-weight: bold; border-color: #10b981; padding: 6px 14px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;" title="Data Transfer Hub: Import, Export & Automated Backup">
+                <span>🔄 Data Transfer</span>
             </button>
-            <a href="javascript:void(0)" onclick="openExportDataModal()" class="action-ribbon-btn" style="background: #f0f9ff; color: #0369a1; font-weight: bold; border-color: #0284c7; padding: 6px 14px; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; cursor: pointer;" title="Export Teletherapy Data with Simulation Date Filter & Data Dictionary">
-                <span>📤 Export Data</span>
-            </a>
             {% endif %}
             <a href="{% url 'patient_register' %}" class="action-ribbon-btn btn-highlight">➕ Register New Patient</a>
         </div>

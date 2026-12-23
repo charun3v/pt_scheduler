@@ -225,27 +225,24 @@
             {% endif %}
 
             {% if IS_ADMIN_ONLY %}
-            <!-- Option 4: Teletherapy Bulk Import & Export (Admin Only) -->
+            <!-- Option 4: Data Transfer & Automated Backup Hub (Admin Only) -->
             <div style="background: #ffffff; border: 2px solid #047857; border-radius: 6px; padding: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); display: flex; flex-direction: column; justify-content: space-between;">
                 <div>
                     <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 6px;">
-                        <span style="font-size: 24px;">📥</span>
+                        <span style="font-size: 24px;">🔄</span>
                         <div>
-                            <h2 style="margin: 0; font-size: 16px; color: #047857;">Import & Export Data</h2>
-                            <span style="font-size: 11px; color: #047857; font-weight: bold;">Teletherapy, Brachytherapy & Users</span>
+                            <h2 style="margin: 0; font-size: 16px; color: #047857;">Data Transfer</h2>
+                            <span style="font-size: 11px; color: #047857; font-weight: bold;">Import, Export &amp; Auto Backup</span>
                         </div>
                     </div>
                     <p style="font-size: 12px; color: #444; margin: 0 0 10px 0; line-height: 1.4;">
-                        Import or export Teletherapy, Brachytherapy, and User account records with automated de-duplication and Data Dictionary.
+                        Import or export Teletherapy, Brachytherapy, and User records, or configure automated dual-folder scheduled backups.
                     </p>
                 </div>
                 <div style="display: flex; gap: 6px;">
-                    <button type="button" onclick="openTeletherapyImportModal()" class="action-ribbon-btn" style="flex: 1; padding: 7px 10px; font-size: 12px; justify-content: center; background: #ecfdf5; color: #047857; border: 1px solid #10b981; font-weight: bold; cursor: pointer;">
-                        📥 Import Data
+                    <button type="button" onclick="openDataTransferModal()" class="action-ribbon-btn" style="flex: 1; padding: 8px 12px; font-size: 12.5px; justify-content: center; background: #ecfdf5; color: #047857; border: 1px solid #10b981; font-weight: bold; cursor: pointer;" title="Open Data Transfer Hub (Import, Export & Automated Backup)">
+                        🔄 Data Transfer
                     </button>
-                    <a href="javascript:void(0)" onclick="openExportDataModal()" class="action-ribbon-btn" style="flex: 1; padding: 7px 10px; font-size: 12px; justify-content: center; background: #f0f9ff; color: #0369a1; border: 1px solid #0284c7; font-weight: bold; text-decoration: none; cursor: pointer;" title="Export Teletherapy, Brachytherapy, or User Accounts with Data Dictionary">
-                        📤 Export Data
-                    </a>
                 </div>
             </div>
             {% endif %}

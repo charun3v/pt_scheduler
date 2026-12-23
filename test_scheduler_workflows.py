@@ -6864,6 +6864,94 @@ def run_tests():
     User.objects.filter(username__in=['imp_user_cons1', 'imp_user_rtt1']).delete()
     print("✓ Test 67 Passed: Users bulk import, de-duplication, role lookup, password safety, 2-sheet Excel & CSV export, and Admin-only RBAC verified.")
 
+    # ==========================================
+    # TEST 68: Combined "Data Transfer" Hub & Dual-Folder Automated Backup
+    # ==========================================
+    print("\n--- Test 68: Data Transfer Button, Backup Frequency, 2 Folders & Filename Format ---")
+    import re as re68
+    import shutil as shutil68
+    import tempfile as tempfile68
+    from django.core.management import call_command as call_command68
+    from apps.core.models import BackupConfig
+
+    BackupConfig.objects.all().delete()
+    tmp_root68 = tempfile68.mkdtemp(prefix='scheduler_bk_test_')
+    bk_dir1 = os.path.join(tmp_root68, 'folder_one')
+    bk_dir2 = os.path.join(tmp_root68, 'folder_two')
+
+    try:
+        # 1. Admin sees combined "Data Transfer" button; SubAdmin does NOT
+        resp_dash_adm68 = c_adm66.get('/dashboard/')
+        assert resp_dash_adm68.status_code == 200
+        dash_adm68 = resp_dash_adm68.content.decode('utf-8')
+        assert 'Data Transfer' in dash_adm68
+        assert 'openDataTransferModal()' in dash_adm68
+        assert 'dataTransferModal' in dash_adm68
+        assert 'Automated Backup Settings' in dash_adm68
+
+        resp_dash_sub68 = c_non_adm66.get('/dashboard/')
+        assert resp_dash_sub68.status_code == 200
+        assert 'openDataTransferModal()' not in resp_dash_sub68.content.decode('utf-8')
+
+        # 2. SubAdmin blocked from Backup APIs
+        assert c_non_adm66.get('/data-transfer/backup/config/').status_code == 403
+        assert c_non_adm66.post('/data-transfer/backup/save/', {'is_enabled': '1'}).status_code == 403
+        assert c_non_adm66.post('/data-transfer/backup/run-now/').status_code == 403
+
+        # 3. Admin configures Backup Frequency + 2 Backup Folders via AJAX POST
+        resp_save_bk = c_adm66.post('/data-transfer/backup/save/', {
+            'is_enabled': '1',
+            'frequency': 'every_6_hours',
+            'custom_interval_hours': '6',
+            'folder_1': bk_dir1,
+            'folder_2': bk_dir2,
+            'include_teletherapy': '1',
+            'include_brachytherapy': '1',
+            'include_users': '1',
+            'include_database': '1',
+        }, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        assert resp_save_bk.status_code == 200
+        j_save_bk = resp_save_bk.json()
+        assert j_save_bk['success'] is True
+        assert j_save_bk['config']['folder_1'] == bk_dir1
+        assert j_save_bk['config']['folder_2'] == bk_dir2
+        assert j_save_bk['config']['frequency'] == 'every_6_hours'
+
+        # 4. Run Backup Now -> verify exact dd_mm_yyyy_HH_MM_<datatype> files in BOTH folders
+        resp_run_bk = c_adm66.post('/data-transfer/backup/run-now/', {}, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        assert resp_run_bk.status_code == 200
+        j_run_bk = resp_run_bk.json()
+        assert j_run_bk['success'] is True
+        assert j_run_bk['status'] == 'Success'
+
+        files_f1 = sorted(os.listdir(bk_dir1))
+        files_f2 = sorted(os.listdir(bk_dir2))
+        assert files_f1 == files_f2 and len(files_f1) == 4, f"Expected 4 identical backup files in both folders, got F1={files_f1}, F2={files_f2}"
+
+        for dtype, ext in [('teletherapy', 'xlsx'), ('brachytherapy', 'xlsx'), ('users', 'xlsx'), ('database', 'sqlite3')]:
+            pat = rf'^\d{{2}}_\d{{2}}_\d{{4}}_\d{{2}}_\d{{2}}_{dtype}\.{ext}$'
+            matched = [f for f in files_f1 if re68.match(pat, f)]
+            assert len(matched) == 1, f"Missing expected backup filename matching {pat} in {files_f1}"
+
+        tele_bk_file = [f for f in files_f1 if f.endswith('_teletherapy.xlsx')][0]
+        wb_bk = openpyxl.load_workbook(os.path.join(bk_dir1, tele_bk_file))
+        assert 'Teletherapy Data' in wb_bk.sheetnames and 'Data Dictionary' in wb_bk.sheetnames
+
+        # 5. Verify BackupConfig.is_due() & management command execution when overdue
+        cfg68 = BackupConfig.get_active()
+        assert cfg68.is_due() is False, "Backup just ran; should not be immediately due"
+        cfg68.last_run_at = timezone.now() - timedelta(hours=7)
+        cfg68.save()
+        assert cfg68.is_due() is True, "Backup older than 6 hours should be due"
+        call_command68('run_backup')
+        cfg68.refresh_from_db()
+        assert cfg68.is_due() is False, "run_backup management command should update last_run_at when due"
+
+        print("✓ Test 68 Passed: Combined Data Transfer button, BackupConfig frequency, dual backup folders, dd_mm_yyyy_HH_MM_<datatype> filenames, and run_backup verified.")
+    finally:
+        BackupConfig.objects.all().delete()
+        shutil68.rmtree(tmp_root68, ignore_errors=True)
+
     print("\n==================================================")
     print("ALL RADIOTHERAPY SCHEDULER TESTS PASSED (100% GREEN)!")
     print("==================================================")

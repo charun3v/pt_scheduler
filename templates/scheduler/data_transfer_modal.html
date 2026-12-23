@@ -1,0 +1,405 @@
+<!-- Unified Admin Data Transfer & Automated Backup Hub Modal -->
+{% if IS_ADMIN_ONLY %}
+<div id="dataTransferModal" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65); z-index: 99998; align-items: center; justify-content: center; backdrop-filter: blur(2px);">
+    <div style="background: #ffffff; border-radius: 10px; width: 94%; max-width: 720px; max-height: 92vh; display: flex; flex-direction: column; box-shadow: 0 24px 36px -6px rgba(0, 0, 0, 0.35); overflow: hidden; border: 2px solid #003366; animation: modalPop 0.2s ease-out;">
+
+        <!-- Header -->
+        <div style="background: linear-gradient(135deg, #003366 0%, #0f4c81 100%); color: #ffffff; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center;">
+            <div style="display: flex; align-items: center; gap: 10px;">
+                <span style="font-size: 20px;">🔄</span>
+                <div>
+                    <div style="font-size: 15.5px; font-weight: 800; letter-spacing: 0.2px;">Data Transfer &amp; Automated Backup</div>
+                    <div style="font-size: 11px; color: #dbeafe;">Bulk Import, Export with Data Dictionary, and Dual-Folder Auto Backup</div>
+                </div>
+                <span style="background: #fee2e2; color: #991b1b; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 3px;">Admin Only</span>
+            </div>
+            <button type="button" onclick="closeDataTransferModal()" style="background: none; border: none; color: #ffffff; font-size: 22px; cursor: pointer; line-height: 1; padding: 0 4px;">&times;</button>
+        </div>
+
+        <!-- Section Tabs -->
+        <div style="display: flex; gap: 6px; background: #f1f5f9; padding: 10px 20px 0 20px; border-bottom: 1px solid #cbd5e1; flex-wrap: wrap;">
+            <button type="button" id="dtTabTransfer" onclick="selectDataTransferTab('transfer')" style="padding: 8px 16px; border: 1px solid #cbd5e1; border-bottom: none; border-radius: 6px 6px 0 0; font-size: 12.5px; font-weight: 700; cursor: pointer; background: #ffffff; color: #003366;">
+                📥 Import &amp; 📤 Export Data
+            </button>
+            <button type="button" id="dtTabBackup" onclick="selectDataTransferTab('backup')" style="padding: 8px 16px; border: 1px solid transparent; border-bottom: none; border-radius: 6px 6px 0 0; font-size: 12.5px; font-weight: 700; cursor: pointer; background: transparent; color: #475569;">
+                💾 Automated Backup Settings
+            </button>
+        </div>
+
+        <!-- Scrollable Body -->
+        <div style="padding: 20px; overflow-y: auto;">
+
+            <!-- TAB 1: IMPORT & EXPORT HUB + BACKUP QUICK SUMMARY -->
+            <div id="dtPanelTransfer">
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 14px; margin-bottom: 16px;">
+
+                    <!-- Import Card -->
+                    <div style="background: #f0fdf4; border: 1px solid #86efac; border-radius: 8px; padding: 14px;">
+                        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
+                            <span style="font-size: 20px;">📥</span>
+                            <div>
+                                <div style="font-size: 14px; font-weight: 800; color: #14532d;">Import Data</div>
+                                <div style="font-size: 11px; color: #166534;">Upload Excel (.xlsx) or CSV with auto de-duplication</div>
+                            </div>
+                        </div>
+                        <div style="display: flex; flex-direction: column; gap: 6px; margin-top: 10px;">
+                            <button type="button" onclick="launchTransferImport('teletherapy')" class="action-ribbon-btn" style="justify-content: space-between; padding: 7px 12px; font-size: 12px; font-weight: 700; background: #ffffff; color: #047857; border-color: #10b981; cursor: pointer;">
+                                <span>⚡ Import Teletherapy Data</span><span>&rarr;</span>
+                            </button>
+                            <button type="button" onclick="launchTransferImport('brachytherapy')" class="action-ribbon-btn" style="justify-content: space-between; padding: 7px 12px; font-size: 12px; font-weight: 700; background: #ffffff; color: #047857; border-color: #10b981; cursor: pointer;">
+                                <span>☢️ Import Brachytherapy Data</span><span>&rarr;</span>
+                            </button>
+                            <button type="button" onclick="launchTransferImport('users')" class="action-ribbon-btn" style="justify-content: space-between; padding: 7px 12px; font-size: 12px; font-weight: 700; background: #ffffff; color: #047857; border-color: #10b981; cursor: pointer;">
+                                <span>👥 Import User Accounts</span><span>&rarr;</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Export Card -->
+                    <div style="background: #f0f9ff; border: 1px solid #7dd3fc; border-radius: 8px; padding: 14px;">
+                        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 6px;">
+                            <span style="font-size: 20px;">📤</span>
+                            <div>
+                                <div style="font-size: 14px; font-weight: 800; color: #0c4a6e;">Export Data</div>
+                                <div style="font-size: 11px; color: #0369a1;">Download 2-sheet Excel (.xlsx + Data Dictionary) or CSV</div>
+                            </div>
+                        </div>
+                        <div style="display: flex; flex-direction: column; gap: 6px; margin-top: 10px;">
+                            <button type="button" onclick="launchTransferExport('teletherapy')" class="action-ribbon-btn" style="justify-content: space-between; padding: 7px 12px; font-size: 12px; font-weight: 700; background: #ffffff; color: #0369a1; border-color: #0284c7; cursor: pointer;">
+                                <span>⚡ Export Teletherapy Data</span><span>&rarr;</span>
+                            </button>
+                            <button type="button" onclick="launchTransferExport('brachytherapy')" class="action-ribbon-btn" style="justify-content: space-between; padding: 7px 12px; font-size: 12px; font-weight: 700; background: #ffffff; color: #0369a1; border-color: #0284c7; cursor: pointer;">
+                                <span>☢️ Export Brachytherapy Data</span><span>&rarr;</span>
+                            </button>
+                            <button type="button" onclick="launchTransferExport('users')" class="action-ribbon-btn" style="justify-content: space-between; padding: 7px 12px; font-size: 12px; font-weight: 700; background: #ffffff; color: #0369a1; border-color: #0284c7; cursor: pointer;">
+                                <span>👥 Export User Accounts</span><span>&rarr;</span>
+                            </button>
+                        </div>
+                    </div>
+
+                </div>
+
+                <!-- Backup Status Overview Strip -->
+                <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; padding: 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+                    <div style="flex: 1; min-width: 240px;">
+                        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
+                            <span style="font-size: 18px;">💾</span>
+                            <span style="font-size: 13.5px; font-weight: 800; color: #92400e;">Automated Dual-Folder Backup</span>
+                            <span id="dtOverviewBackupBadge" style="font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 10px; background: #fef3c7; color: #92400e;">Loading...</span>
+                        </div>
+                        <div id="dtOverviewBackupSummary" style="font-size: 11.5px; color: #78350f; line-height: 1.45;">
+                            Configure backup schedule frequency and 2 destination folders.
+                        </div>
+                    </div>
+                    <div style="display: flex; gap: 8px; align-items: center;">
+                        <button type="button" onclick="selectDataTransferTab('backup')" class="action-ribbon-btn" style="padding: 7px 12px; font-size: 12px; font-weight: 700; background: #ffffff; color: #92400e; border-color: #f59e0b; cursor: pointer;">
+                            ⚙️ Backup Options
+                        </button>
+                        <button type="button" onclick="runBackupNow(true)" class="action-ribbon-btn" style="padding: 7px 12px; font-size: 12px; font-weight: 700; background: #003366; color: #ffffff; border-color: #002244; cursor: pointer;">
+                            ⚡ Backup Now
+                        </button>
+                    </div>
+                </div>
+                <div id="dtOverviewBackupMsg" style="display: none; margin-top: 10px; padding: 10px 12px; border-radius: 6px; font-size: 12px;"></div>
+            </div>
+
+            <!-- TAB 2: AUTOMATED BACKUP CONFIGURATION -->
+            <div id="dtPanelBackup" style="display: none;">
+                <form id="backupConfigForm" onsubmit="saveBackupConfig(event)">
+                    {% csrf_token %}
+
+                    <!-- Enable + Frequency Row -->
+                    <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px; margin-bottom: 14px;">
+                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid #e2e8f0;">
+                            <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13.5px; font-weight: 800; color: #003366;">
+                                <input type="checkbox" id="bkIsEnabled" name="is_enabled" value="1" style="width: 16px; height: 16px;">
+                                <span>Enable Automatic Scheduled Backups</span>
+                            </label>
+                            <span id="bkStatusPill" style="font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 10px; background: #e2e8f0; color: #334155;">Checking...</span>
+                        </div>
+
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: end;">
+                            <div>
+                                <label for="bkFrequency" style="display: block; font-size: 12px; font-weight: 700; color: #003366; margin-bottom: 4px;">
+                                    Backup Frequency: <span style="color: #dc2626;">*</span>
+                                </label>
+                                <select id="bkFrequency" name="frequency" onchange="toggleCustomHoursField()" style="width: 100%; padding: 8px 10px; font-size: 13px; border: 1px solid #707070; border-radius: 4px; background: #ffffff;">
+                                    <option value="every_30_min">Every 30 Minutes</option>
+                                    <option value="hourly">Every 1 Hour</option>
+                                    <option value="every_6_hours">Every 6 Hours</option>
+                                    <option value="every_12_hours">Every 12 Hours</option>
+                                    <option value="daily">Daily (Every 24 Hours)</option>
+                                    <option value="weekly">Weekly (Every 7 Days)</option>
+                                    <option value="custom_hours">Custom Interval (Hours)</option>
+                                </select>
+                            </div>
+                            <div id="bkCustomHoursWrap" style="display: none;">
+                                <label for="bkCustomHours" style="display: block; font-size: 12px; font-weight: 700; color: #003366; margin-bottom: 4px;">
+                                    Custom Interval (Hours):
+                                </label>
+                                <input type="number" id="bkCustomHours" name="custom_interval_hours" min="1" max="8760" value="24" style="width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 13px; border: 1px solid #707070; border-radius: 4px;">
+                            </div>
+                            <div id="bkNextRunWrap" style="font-size: 11.5px; color: #475569; padding-bottom: 6px;">
+                                <div><strong>Last Run:</strong> <span id="bkLastRunText">Never</span> (<span id="bkLastStatusText">-</span>)</div>
+                                <div><strong>Next Auto Run:</strong> <span id="bkNextRunText">-</span></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- 2 Backup Destination Folders -->
+                    <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 14px; margin-bottom: 14px;">
+                        <div style="font-size: 12.5px; font-weight: 800; color: #003366; margin-bottom: 10px;">
+                            📁 Backup Destination Folders (Up to 2 Folders)
+                        </div>
+                        <div style="margin-bottom: 10px;">
+                            <label for="bkFolder1" style="display: block; font-size: 12px; font-weight: 700; color: #1e293b; margin-bottom: 3px;">
+                                Backup Folder 1 (Primary Path): <span style="color: #dc2626;">*</span>
+                            </label>
+                            <input type="text" id="bkFolder1" name="folder_1" placeholder="e.g., D:\Scheduler_Backups\Primary" style="width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 12.5px; font-family: Consolas, monospace; border: 1px solid #707070; border-radius: 4px; background: #ffffff;">
+                        </div>
+                        <div>
+                            <label for="bkFolder2" style="display: block; font-size: 12px; font-weight: 700; color: #1e293b; margin-bottom: 3px;">
+                                Backup Folder 2 (Secondary / Mirror Path):
+                            </label>
+                            <input type="text" id="bkFolder2" name="folder_2" placeholder="e.g., E:\Scheduler_Backups\Secondary (optional)" style="width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 12.5px; font-family: Consolas, monospace; border: 1px solid #707070; border-radius: 4px; background: #ffffff;">
+                        </div>
+                    </div>
+
+                    <!-- Datasets & Filename Pattern -->
+                    <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 12px 14px; margin-bottom: 14px;">
+                        <div style="font-size: 12px; font-weight: 800; color: #166534; margin-bottom: 8px;">Datasets Included in Each Backup Run:</div>
+                        <div style="display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: #14532d; font-weight: 600;">
+                            <label style="display: inline-flex; align-items: center; gap: 5px; cursor: pointer;">
+                                <input type="checkbox" id="bkIncTele" name="include_teletherapy" value="1" checked> Teletherapy (.xlsx)
+                            </label>
+                            <label style="display: inline-flex; align-items: center; gap: 5px; cursor: pointer;">
+                                <input type="checkbox" id="bkIncBrachy" name="include_brachytherapy" value="1" checked> Brachytherapy (.xlsx)
+                            </label>
+                            <label style="display: inline-flex; align-items: center; gap: 5px; cursor: pointer;">
+                                <input type="checkbox" id="bkIncUsers" name="include_users" value="1" checked> Users (.xlsx)
+                            </label>
+                            <label style="display: inline-flex; align-items: center; gap: 5px; cursor: pointer;">
+                                <input type="checkbox" id="bkIncDb" name="include_database" value="1" checked> Full SQLite DB (.sqlite3)
+                            </label>
+                        </div>
+                        <div style="margin-top: 8px; padding-top: 8px; border-top: 1px dashed #86efac; font-size: 11.5px; color: #166534;">
+                            <strong>Filename Convention:</strong> <code>dd_mm_yyyy_hh_mm_&lt;datatype&gt;</code> &nbsp;|&nbsp;
+                            Example: <code id="bkFilenameExample">23_12_2026_21_44_teletherapy.xlsx</code>
+                        </div>
+                    </div>
+
+                    <div id="bkResultBox" style="display: none; margin-bottom: 12px; padding: 10px 12px; border-radius: 6px; font-size: 12px; line-height: 1.45;"></div>
+
+                    <!-- Footer Actions -->
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; border-top: 1px solid #e2e8f0; padding-top: 12px;">
+                        <button type="button" id="bkRunNowBtn" onclick="runBackupNow(false)" class="action-ribbon-btn" style="padding: 8px 14px; font-size: 12.5px; font-weight: bold; background: #0f766e; color: #ffffff; border-color: #0d5c56; cursor: pointer;">
+                            ⚡ Run Backup Now
+                        </button>
+                        <div style="display: flex; gap: 8px;">
+                            <button type="button" onclick="closeDataTransferModal()" class="action-ribbon-btn" style="padding: 8px 14px; font-size: 12.5px; cursor: pointer;">Close</button>
+                            <button type="submit" id="bkSaveBtn" class="action-ribbon-btn" style="padding: 8px 18px; font-size: 12.5px; font-weight: bold; background: #003366; color: #ffffff; border-color: #002244; cursor: pointer;">
+                                💾 Save Backup Settings
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+<script>
+function openDataTransferModal(initialTab) {
+    var modal = document.getElementById('dataTransferModal');
+    if (!modal) return;
+    selectDataTransferTab(initialTab || 'transfer');
+    loadBackupConfig();
+    modal.style.display = 'flex';
+}
+
+function closeDataTransferModal() {
+    var modal = document.getElementById('dataTransferModal');
+    if (modal) modal.style.display = 'none';
+}
+
+function selectDataTransferTab(tabName) {
+    var isBackup = (tabName === 'backup');
+    document.getElementById('dtPanelTransfer').style.display = isBackup ? 'none' : 'block';
+    document.getElementById('dtPanelBackup').style.display = isBackup ? 'block' : 'none';
+
+    var t1 = document.getElementById('dtTabTransfer');
+    var t2 = document.getElementById('dtTabBackup');
+    t1.style.background = isBackup ? 'transparent' : '#ffffff';
+    t1.style.color = isBackup ? '#475569' : '#003366';
+    t1.style.borderColor = isBackup ? 'transparent' : '#cbd5e1';
+
+    t2.style.background = isBackup ? '#ffffff' : 'transparent';
+    t2.style.color = isBackup ? '#003366' : '#475569';
+    t2.style.borderColor = isBackup ? '#cbd5e1' : 'transparent';
+}
+
+function launchTransferImport(datasetType) {
+    closeDataTransferModal();
+    if (typeof openTeletherapyImportModal === 'function') {
+        openTeletherapyImportModal(datasetType);
+    }
+}
+
+function launchTransferExport(datasetType) {
+    closeDataTransferModal();
+    if (typeof openExportDataModal === 'function') {
+        openExportDataModal(null, null, datasetType);
+    }
+}
+
+function toggleCustomHoursField() {
+    var freq = document.getElementById('bkFrequency').value;
+    var wrap = document.getElementById('bkCustomHoursWrap');
+    var nextWrap = document.getElementById('bkNextRunWrap');
+    if (freq === 'custom_hours') {
+        wrap.style.display = 'block';
+        nextWrap.style.gridColumn = 'span 2';
+    } else {
+        wrap.style.display = 'none';
+        nextWrap.style.gridColumn = 'auto';
+    }
+}
+
+function _applyBackupConfigUI(cfg) {
+    if (!cfg) return;
+    document.getElementById('bkIsEnabled').checked = !!cfg.is_enabled;
+    document.getElementById('bkFrequency').value = cfg.frequency || 'daily';
+    document.getElementById('bkCustomHours').value = cfg.custom_interval_hours || 24;
+    document.getElementById('bkFolder1').value = cfg.folder_1 || '';
+    document.getElementById('bkFolder2').value = cfg.folder_2 || '';
+    document.getElementById('bkIncTele').checked = !!cfg.include_teletherapy;
+    document.getElementById('bkIncBrachy').checked = !!cfg.include_brachytherapy;
+    document.getElementById('bkIncUsers').checked = !!cfg.include_users;
+    document.getElementById('bkIncDb').checked = !!cfg.include_database;
+
+    document.getElementById('bkLastRunText').textContent = cfg.last_run_at || 'Never';
+    document.getElementById('bkLastStatusText').textContent = cfg.last_status || '-';
+    document.getElementById('bkNextRunText').textContent = cfg.next_run_at || 'Paused';
+    if (cfg.filename_example) {
+        document.getElementById('bkFilenameExample').textContent = cfg.filename_example;
+    }
+
+    var pill = document.getElementById('bkStatusPill');
+    pill.textContent = cfg.is_enabled ? ('Active • ' + cfg.frequency_display) : 'Paused';
+    pill.style.background = cfg.is_enabled ? '#dcfce7' : '#e2e8f0';
+    pill.style.color = cfg.is_enabled ? '#166534' : '#334155';
+
+    var badge = document.getElementById('dtOverviewBackupBadge');
+    badge.textContent = cfg.is_enabled ? ('Auto: ' + cfg.frequency_display) : 'Paused';
+    badge.style.background = cfg.is_enabled ? '#dcfce7' : '#fef3c7';
+    badge.style.color = cfg.is_enabled ? '#166534' : '#92400e';
+
+    var f1 = cfg.folder_1 || 'Not set';
+    var f2 = cfg.folder_2 || 'Not set';
+    document.getElementById('dtOverviewBackupSummary').innerHTML =
+        '<strong>Folder 1:</strong> <code>' + f1 + '</code> &nbsp;|&nbsp; <strong>Folder 2:</strong> <code>' + f2 + '</code><br>' +
+        '<strong>Last Backup:</strong> ' + (cfg.last_run_at || 'Never') + ' (' + (cfg.last_status || '-') + ')';
+
+    toggleCustomHoursField();
+}
+
+function loadBackupConfig() {
+    fetch("{% url 'backup_config_api' %}")
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+            if (d.success && d.config) {
+                _applyBackupConfigUI(d.config);
+            }
+        })
+        .catch(function() {});
+}
+
+function _showBackupBox(boxId, ok, htmlMsg) {
+    var box = document.getElementById(boxId);
+    if (!box) return;
+    box.style.display = 'block';
+    box.style.background = ok ? '#ecfdf5' : '#fef2f2';
+    box.style.border = ok ? '1px solid #a7f3d0' : '1px solid #fecaca';
+    box.style.color = ok ? '#065f46' : '#991b1b';
+    box.innerHTML = htmlMsg;
+}
+
+function saveBackupConfig(e) {
+    e.preventDefault();
+    var form = document.getElementById('backupConfigForm');
+    var saveBtn = document.getElementById('bkSaveBtn');
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Saving...';
+
+    var formData = new FormData(form);
+    fetch("{% url 'backup_config_save' %}", {
+        method: 'POST',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        body: formData
+    })
+    .then(function(r) { return r.json().then(function(d) { return { ok: r.ok, data: d }; }); })
+    .then(function(res) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = '💾 Save Backup Settings';
+        if (res.ok && res.data.success) {
+            _applyBackupConfigUI(res.data.config);
+            _showBackupBox('bkResultBox', true, '<strong>✅ Saved:</strong> ' + res.data.message);
+        } else {
+            _showBackupBox('bkResultBox', false, '<strong>❌ Error:</strong> ' + (res.data.error || 'Could not save settings.'));
+        }
+    })
+    .catch(function(err) {
+        saveBtn.disabled = false;
+        saveBtn.textContent = '💾 Save Backup Settings';
+        _showBackupBox('bkResultBox', false, '<strong>❌ Network Error:</strong> ' + err.message);
+    });
+}
+
+function runBackupNow(fromOverview) {
+    var boxId = fromOverview ? 'dtOverviewBackupMsg' : 'bkResultBox';
+    var btn = document.getElementById('bkRunNowBtn');
+    if (btn) {
+        btn.disabled = true;
+        btn.textContent = 'Backing up...';
+    }
+    var csrfInput = document.querySelector('#backupConfigForm [name=csrfmiddlewaretoken]');
+    var fd = new FormData();
+    if (csrfInput) fd.append('csrfmiddlewaretoken', csrfInput.value);
+
+    fetch("{% url 'backup_run_now' %}", {
+        method: 'POST',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        body: fd
+    })
+    .then(function(r) { return r.json().then(function(d) { return { ok: r.ok, data: d }; }); })
+    .then(function(res) {
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = '⚡ Run Backup Now';
+        }
+        if (res.data.config) _applyBackupConfigUI(res.data.config);
+        if (res.ok && res.data.success) {
+            var count = (res.data.files_written || []).length;
+            _showBackupBox(boxId, true, '<strong>✅ Backup Complete (' + res.data.status + '):</strong> Wrote ' + count + ' file(s).<br><span style="font-size:11px;">' + res.data.message + '</span>');
+        } else {
+            _showBackupBox(boxId, false, '<strong>❌ Backup Failed:</strong> ' + (res.data.message || res.data.error || 'Unknown error'));
+        }
+    })
+    .catch(function(err) {
+        if (btn) {
+            btn.disabled = false;
+            btn.textContent = '⚡ Run Backup Now';
+        }
+        _showBackupBox(boxId, false, '<strong>❌ Network Error:</strong> ' + err.message);
+    });
+}
+
+window.addEventListener('click', function(event) {
+    var dtModal = document.getElementById('dataTransferModal');
+    if (dtModal && event.target === dtModal) {
+        dtModal.style.display = 'none';
+    }
+});
+</script>
+{% endif %}
