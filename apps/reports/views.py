@@ -622,7 +622,8 @@ def emergency_slots_report_view(request):
             end_date_str = end_date.isoformat()
 
     base_qs = TreatmentSchedule.objects.select_related(
-        'patient', 'patient__primary_consultant', 'machine', 'shift', 'technique'
+        'patient', 'patient__primary_consultant', 'machine', 'shift', 'technique',
+        'emergency_requested_by', 'emergency_approved_by'
     ).filter(
         Q(is_emergency_slot=True) | Q(status__in=['Emergency', 'Vacant'])
     )
@@ -657,11 +658,30 @@ def emergency_slots_report_view(request):
 
     schedules = base_qs.order_by('intended_start_date', 'machine__display_order', 'patient__pt_name')
 
+    # Pending Emergency / Vacant Slot Requests (submitted by Consultants/Residents, awaiting Admin/SubAdmin approval)
+    pending_qs = TreatmentSchedule.objects.select_related(
+        'patient', 'patient__primary_consultant', 'machine', 'shift', 'technique',
+        'emergency_requested_machine', 'emergency_requested_shift', 'emergency_requested_by'
+    ).filter(
+        is_emergency_slot=False,
+        emergency_request_status='Pending'
+    )
+    if selected_machine:
+        pending_qs = pending_qs.filter(
+            Q(emergency_requested_machine=selected_machine) |
+            (Q(emergency_requested_machine__isnull=True) & Q(machine=selected_machine))
+        )
+    pending_requests = list(pending_qs.order_by('emergency_requested_date', 'emergency_requested_at', 'patient__pt_name'))
+
     export_fmt = request.GET.get('export')
     if export_fmt == 'excel':
         return export_emergency_slots_excel(schedules)
     elif export_fmt == 'csv':
         return export_emergency_slots_csv(schedules)
+
+    # Load holidays for Excel grid warnings
+    holidays_qs = Holiday.objects.all().order_by('date')
+    holiday_map_json = json.dumps({h.date.isoformat(): (h.comment or 'Hospital Holiday') for h in holidays_qs})
 
     # For Print Modal: Consultant options, designations, and template config
     active_print_cfg = PrintTemplateConfig.get_active()
@@ -671,6 +691,9 @@ def emergency_slots_report_view(request):
     context = {
         'schedules': schedules,
         'total_count': schedules.count(),
+        'pending_requests': pending_requests,
+        'pending_count': len(pending_requests),
+        'is_approver': is_admin_or_subadmin(request.user),
         'all_machines': all_machines,
         'all_shifts': all_shifts,
         'selected_machine': selected_machine,
@@ -683,11 +706,345 @@ def emergency_slots_report_view(request):
         'is_admin': is_admin,
         'min_search_date': four_months_ago.isoformat() if not is_admin else '',
         'four_months_ago_str': four_months_ago.strftime('%d-%b-%Y'),
+        'holiday_map_json': holiday_map_json,
         'consultant_options': consultant_options,
         'designations': designations,
         'print_template_config': active_print_cfg,
     }
     return render(request, 'reports/emergency_slots.html', context)
+
+
+def _resolve_emergency_overrides(request, date_str, machine_id_str, shift_id_str):
+    """Validates and resolves inline date/machine/shift edits for emergency slot requests or approved rows."""
+    parsed_date = None
+    if date_str:
+        try:
+            parsed_date = datetime.strptime(date_str, "%Y-%m-%d").date()
+        except ValueError:
+            return None, None, None, "Invalid date format. Use YYYY-MM-DD."
+        four_months_ago = get_four_months_ago(date.today())
+        if not is_admin_only(request.user) and parsed_date < four_months_ago:
+            return None, None, None, (
+                f"Date ({parsed_date.strftime('%d-%m-%Y')}) is older than 4 months ({four_months_ago.strftime('%d-%b-%Y')}). "
+                "Only Administrators can set older dates."
+            )
+
+    mach_obj = None
+    if machine_id_str:
+        mach_obj = Machine.objects.filter(id=machine_id_str, is_active=True, treatment_mode='Teletherapy').first()
+        if not mach_obj:
+            return None, None, None, "Invalid machine. Only active Teletherapy machines are permitted."
+
+    shift_obj = None
+    if shift_id_str:
+        shift_obj = Shift.objects.filter(id=shift_id_str, is_active=True).first()
+        if not shift_obj:
+            return None, None, None, "Invalid shift selected."
+
+    return parsed_date, mach_obj, shift_obj, None
+
+
+def _approve_emergency_schedule(sched, approver, ip_addr, intended_date=None, mach_obj=None, shift_obj=None, apply_date=False, apply_machine=False, apply_shift=False):
+    """Approves a pending Emergency/Vacant request, removes the patient from the main list, and transfers them to the Emergency/Vacant list."""
+    if not sched.original_scheduled_date:
+        sched.original_scheduled_date = sched.date_of_start
+
+    slot_cat = sched.emergency_requested_category or sched.slot_category or 'Emergency'
+    if slot_cat not in ('Emergency', 'Vacant'):
+        slot_cat = 'Emergency'
+
+    final_date = intended_date if apply_date else (sched.emergency_requested_date or sched.intended_start_date or date.today())
+    final_machine = mach_obj if apply_machine else (sched.emergency_requested_machine if sched.emergency_requested_machine_id is not None else sched.machine)
+    final_shift = shift_obj if apply_shift else (sched.emergency_requested_shift if sched.emergency_requested_shift_id is not None else sched.shift)
+    final_reason = (sched.emergency_requested_reason or sched.emergency_reason or 'Emergency clinical indication') if slot_cat == 'Emergency' else ''
+
+    sched.slot_category = slot_cat
+    sched.emergency_reason = final_reason
+    sched.intended_start_date = final_date
+    sched.machine = final_machine
+    sched.shift = final_shift
+    if sched.emergency_requested_jr_resident:
+        sched.jr_resident = sched.emergency_requested_jr_resident
+
+    sched.is_emergency_slot = True
+    sched.status = slot_cat
+    # Clear date_of_start so the approved patient is removed from the main schedule list
+    sched.date_of_start = None
+    sched.emergency_request_status = 'Approved'
+    sched.emergency_approved_by = approver
+    sched.emergency_approved_at = timezone.now()
+    sched.emergency_rejection_reason = ''
+
+    stamp = timezone.now().strftime("%d-%b-%Y %H:%M")
+    req_by = sched.emergency_requested_by.username if sched.emergency_requested_by else 'Unknown'
+    log_line = (
+        f"[{stamp}] {slot_cat} slot APPROVED by {approver.username} (Requested by: {req_by}, "
+        f"Intended Start: {final_date or 'TBD'}, Machine: {final_machine.name if final_machine else 'Unassigned'}, "
+        f"Shift: {final_shift.name if final_shift else 'Unassigned'})."
+    )
+    if sched.emergency_request_notes:
+        log_line += f" Request Notes: {sched.emergency_request_notes}"
+    sched.notes = f"{sched.notes}\n{log_line}".strip() if sched.notes else log_line
+    sched.save()
+
+    AuditLog.objects.create(
+        user=approver,
+        action="EMERGENCY_SLOT_APPROVED",
+        mr_no=str(sched.patient.mr_no),
+        details=(
+            f"Approved {slot_cat} slot for {sched.patient.pt_name} (MR: {sched.patient.mr_no}). "
+            f"Removed from main list and moved to Emergency/Vacant list "
+            f"(Machine: {final_machine.name if final_machine else 'Unassigned'}, Intended Start: {final_date or 'TBD'})."
+        ),
+        ip_address=ip_addr,
+    )
+
+
+@login_required
+def emergency_slot_save_row_api(request):
+    """
+    AJAX endpoint for inline Excel-grid editing of Intended Start Date, Machine, and Shift
+    on either Pending Emergency/Vacant Requests or Approved Emergency/Vacant Slots.
+    Strictly restricted to Admin and SubAdmin.
+    """
+    if not is_admin_or_subadmin(request.user):
+        return JsonResponse({'success': False, 'error': 'Access denied. Only Admin and SubAdmin can edit Emergency / Vacant slots.'}, status=403)
+
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'error': 'Invalid request method.'}, status=405)
+
+    schedule_id = request.POST.get('schedule_id')
+    if not schedule_id:
+        return JsonResponse({'success': False, 'error': 'schedule_id is required.'}, status=400)
+
+    sched = get_object_or_404(TreatmentSchedule, id=schedule_id)
+    if sched.is_frozen and not is_admin_only(request.user):
+        return JsonResponse({'success': False, 'error': 'Frozen course (> 1 month past completion) can only be edited by Admin.'}, status=403)
+
+    date_str = request.POST.get('intended_start_date', '').strip()
+    machine_id_str = request.POST.get('machine_id', '').strip()
+    shift_id_str = request.POST.get('shift_id', '').strip()
+
+    parsed_date, mach_obj, shift_obj, err = _resolve_emergency_overrides(request, date_str, machine_id_str, shift_id_str)
+    if err:
+        return JsonResponse({'success': False, 'error': err}, status=400)
+
+    if sched.is_emergency_slot:
+        sched.intended_start_date = parsed_date
+        sched.machine = mach_obj
+        sched.shift = shift_obj
+        sched.date_of_start = None  # Keep isolated from regular daily quota
+        sched.save()
+        action_name = "EMERGENCY_SLOT_UPDATE"
+        detail_msg = (
+            f"Excel-grid update on approved Emergency/Vacant slot for {sched.patient.pt_name} "
+            f"(MR: {sched.patient.mr_no}): Machine={sched.machine.name if sched.machine else 'Unassigned'}, "
+            f"Intended Start={sched.intended_start_date or 'TBD'}, Shift={sched.shift.name if sched.shift else 'Unassigned'}."
+        )
+    elif sched.emergency_request_status == 'Pending':
+        sched.emergency_requested_date = parsed_date
+        sched.emergency_requested_machine = mach_obj
+        sched.emergency_requested_shift = shift_obj
+        sched.save()
+        action_name = "EMERGENCY_SLOT_REQUEST_EDITED"
+        detail_msg = (
+            f"Excel-grid edit on pending Emergency/Vacant request for {sched.patient.pt_name} "
+            f"(MR: {sched.patient.mr_no}): Machine={mach_obj.name if mach_obj else 'Unassigned'}, "
+            f"Intended Start={parsed_date or 'TBD'}, Shift={shift_obj.name if shift_obj else 'Unassigned'}."
+        )
+    else:
+        return JsonResponse({'success': False, 'error': 'Course is neither a pending request nor an approved emergency slot.'}, status=400)
+
+    AuditLog.objects.create(
+        user=request.user,
+        action=action_name,
+        mr_no=str(sched.patient.mr_no),
+        details=detail_msg,
+        ip_address=request.META.get('REMOTE_ADDR'),
+    )
+
+    is_holiday = False
+    holiday_comment = ''
+    if parsed_date:
+        h_obj = Holiday.objects.filter(date=parsed_date).first()
+        if h_obj:
+            is_holiday = True
+            holiday_comment = h_obj.comment or 'Hospital Holiday'
+
+    return JsonResponse({
+        'success': True,
+        'schedule_id': sched.id,
+        'intended_start_date': parsed_date.isoformat() if parsed_date else '',
+        'machine_name': mach_obj.name if mach_obj else 'Unassigned',
+        'shift_name': shift_obj.name if shift_obj else '-',
+        'is_holiday': is_holiday,
+        'holiday_comment': holiday_comment,
+    })
+
+
+@login_required
+def approve_emergency_slot_view(request, schedule_id):
+    """
+    Approves a requested Emergency / Vacant slot (Admin & SubAdmin only).
+    Removes the patient from the main list and transfers them to the Emergency / Vacant list.
+    """
+    if not is_admin_or_subadmin(request.user):
+        messages.error(request, "Access restricted. Only Admin and SubAdmin can approve Emergency / Vacant slot requests.")
+        return redirect('emergency_slots_report')
+
+    sched = get_object_or_404(TreatmentSchedule.objects.select_related('patient', 'machine', 'shift', 'emergency_requested_machine', 'emergency_requested_shift', 'emergency_requested_by'), id=schedule_id)
+
+    if request.method != 'POST':
+        return redirect('emergency_slots_report')
+
+    if sched.treatment_type == 'Brachytherapy':
+        messages.error(request, "Emergency slot option is not applicable for Brachytherapy courses.")
+        return redirect('emergency_slots_report')
+
+    if sched.is_frozen and not is_admin_only(request.user):
+        messages.error(request, f"Course #{sched.id} is frozen (> 1 month past completion) and can only be modified by Admin.")
+        return redirect('emergency_slots_report')
+
+    has_date = 'intended_start_date' in request.POST
+    has_mach = 'machine_id' in request.POST
+    has_shift = 'shift_id' in request.POST
+    date_str = request.POST.get('intended_start_date', '').strip()
+    machine_id_str = request.POST.get('machine_id', '').strip()
+    shift_id_str = request.POST.get('shift_id', '').strip()
+
+    parsed_date, mach_obj, shift_obj, err = _resolve_emergency_overrides(
+        request,
+        date_str if has_date else '',
+        machine_id_str if has_mach else '',
+        shift_id_str if has_shift else '',
+    )
+    if err:
+        messages.error(request, err)
+        return redirect('emergency_slots_report')
+
+    _approve_emergency_schedule(
+        sched, request.user, request.META.get('REMOTE_ADDR'),
+        intended_date=parsed_date, mach_obj=mach_obj, shift_obj=shift_obj,
+        apply_date=has_date, apply_machine=has_mach, apply_shift=has_shift,
+    )
+    messages.success(
+        request,
+        f"Approved {sched.slot_category} slot for {sched.patient.pt_name} (MR: {sched.patient.mr_no}) — removed from main list and moved to Emergency / Vacant list."
+    )
+    next_url = request.POST.get('next', '').strip()
+    return redirect(next_url or 'emergency_slots_report')
+
+
+@login_required
+def reject_emergency_slot_view(request, schedule_id):
+    """
+    Rejects / does not approve an Emergency / Vacant slot request (Admin & SubAdmin only).
+    Retains the patient in the main list without modifying their main schedule.
+    """
+    if not is_admin_or_subadmin(request.user):
+        messages.error(request, "Access restricted. Only Admin and SubAdmin can reject Emergency / Vacant slot requests.")
+        return redirect('emergency_slots_report')
+
+    sched = get_object_or_404(TreatmentSchedule.objects.select_related('patient'), id=schedule_id)
+    if request.method != 'POST':
+        return redirect('emergency_slots_report')
+
+    reason = request.POST.get('rejection_reason', '').strip() or 'Not approved by Admin / SubAdmin'
+    sched.emergency_request_status = 'Rejected'
+    sched.emergency_approved_by = request.user
+    sched.emergency_approved_at = timezone.now()
+    sched.emergency_rejection_reason = reason[:255]
+    sched.is_emergency_slot = False
+    sched.save()
+
+    AuditLog.objects.create(
+        user=request.user,
+        action="EMERGENCY_SLOT_REJECTED",
+        mr_no=str(sched.patient.mr_no),
+        details=f"Emergency/Vacant slot request NOT approved for {sched.patient.pt_name} (MR: {sched.patient.mr_no}). Patient retained in main list. Reason: {reason}",
+        ip_address=request.META.get('REMOTE_ADDR'),
+    )
+    messages.warning(
+        request,
+        f"Emergency / Vacant slot request for {sched.patient.pt_name} (MR: {sched.patient.mr_no}) was not approved — patient retained in the main list."
+    )
+    next_url = request.POST.get('next', '').strip()
+    return redirect(next_url or 'emergency_slots_report')
+
+
+@login_required
+def bulk_emergency_slot_action_view(request):
+    """
+    Bulk Approve or Reject pending Emergency / Vacant slot requests (Admin & SubAdmin only).
+    Saves any inline Excel-grid edits (Date, Machine, Shift) on selected rows before approving.
+    """
+    if not is_admin_or_subadmin(request.user):
+        messages.error(request, "Access restricted. Only Admin and SubAdmin can approve or reject Emergency / Vacant slot requests.")
+        return redirect('emergency_slots_report')
+
+    if request.method != 'POST':
+        return redirect('emergency_slots_report')
+
+    action = request.POST.get('bulk_action', '').strip()
+    selected_ids = request.POST.getlist('selected_request_ids')
+    if not selected_ids:
+        messages.warning(request, "Please select at least one pending request.")
+        return redirect('emergency_slots_report')
+
+    count_done = 0
+    for sid in selected_ids:
+        sched = TreatmentSchedule.objects.select_related('patient', 'machine', 'shift', 'emergency_requested_machine', 'emergency_requested_shift', 'emergency_requested_by').filter(
+            id=sid, is_emergency_slot=False, emergency_request_status='Pending'
+        ).first()
+        if not sched or sched.treatment_type == 'Brachytherapy':
+            continue
+        if sched.is_frozen and not is_admin_only(request.user):
+            continue
+
+        if action == 'approve':
+            date_key = f'req_date_{sid}'
+            mach_key = f'req_machine_{sid}'
+            shift_key = f'req_shift_{sid}'
+            has_date = date_key in request.POST
+            has_mach = mach_key in request.POST
+            has_shift = shift_key in request.POST
+            parsed_date, mach_obj, shift_obj, err = _resolve_emergency_overrides(
+                request,
+                request.POST.get(date_key, '').strip() if has_date else '',
+                request.POST.get(mach_key, '').strip() if has_mach else '',
+                request.POST.get(shift_key, '').strip() if has_shift else '',
+            )
+            if err:
+                messages.error(request, f"{sched.patient.pt_name}: {err}")
+                continue
+            _approve_emergency_schedule(
+                sched, request.user, request.META.get('REMOTE_ADDR'),
+                intended_date=parsed_date, mach_obj=mach_obj, shift_obj=shift_obj,
+                apply_date=has_date, apply_machine=has_mach, apply_shift=has_shift,
+            )
+            count_done += 1
+        elif action == 'reject':
+            sched.emergency_request_status = 'Rejected'
+            sched.emergency_approved_by = request.user
+            sched.emergency_approved_at = timezone.now()
+            sched.emergency_rejection_reason = 'Not approved in bulk review'
+            sched.is_emergency_slot = False
+            sched.save()
+            AuditLog.objects.create(
+                user=request.user,
+                action="EMERGENCY_SLOT_REJECTED",
+                mr_no=str(sched.patient.mr_no),
+                details=f"Bulk non-approval of Emergency/Vacant slot request for {sched.patient.pt_name} (MR: {sched.patient.mr_no}). Patient retained in main list.",
+                ip_address=request.META.get('REMOTE_ADDR'),
+            )
+            count_done += 1
+
+    if action == 'approve' and count_done:
+        messages.success(request, f"Approved {count_done} Emergency / Vacant slot request(s) — removed from main list and transferred to Emergency / Vacant list.")
+    elif action == 'reject' and count_done:
+        messages.warning(request, f"Marked {count_done} request(s) as not approved — patients retained in the main list.")
+
+    return redirect('emergency_slots_report')
 
 
 

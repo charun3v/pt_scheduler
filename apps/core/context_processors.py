@@ -35,12 +35,21 @@ def role_permissions(request):
     
     profile = getattr(request.user, 'profile', None)
     current_role = profile.role if profile else None
+    is_admin_sub = is_admin_or_subadmin(request.user)
+    pending_em_count = 0
+    if is_admin_sub:
+        from apps.scheduler.models import TreatmentSchedule
+        pending_em_count = TreatmentSchedule.objects.filter(
+            is_emergency_slot=False,
+            emergency_request_status='Pending',
+        ).count()
     
     return {
         'APP_TITLE': 'Radiotherapy Patient Scheduler',
         'APP_VERSION': 'v2.0 Django',
         'CURRENT_ROLE': current_role,
-        'IS_ADMIN_OR_SUBADMIN': is_admin_or_subadmin(request.user),
+        'IS_ADMIN_OR_SUBADMIN': is_admin_sub,
+        'PENDING_EMERGENCY_REQUESTS_COUNT': pending_em_count,
         'IS_ADMIN_ONLY': is_admin_only(request.user),
         'CAN_MANAGE_VALIDATION_RULES': can_manage_validation_rules(request.user),
         'CAN_EDIT_LOCKED_IDENTITY': can_edit_locked_identity(request.user),

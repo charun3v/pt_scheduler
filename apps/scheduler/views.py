@@ -1107,20 +1107,24 @@ def holiday_manager_view(request):
 @login_required
 def emergency_slot_view(request, schedule_id):
     """
-    Assign or Edit patient course for Emergency / Vacant Slot Filling.
-    Removes patient from the normal daily start schedule list and logs the transition.
-    Prepopulates patient details, current scheduled date, machine, shift, and junior resident.
-    Provides editable dropdown for Emergency Reason: [Spinal cord compression, Bleeding, Pain, SVCO, Others].
-    Completely separate from the regular treatment scheduler.
+    Apply for, Approve, or Edit patient course for Emergency / Vacant Slot Filling.
+    - Consultants & Residents: can ONLY apply/submit an Emergency/Vacant slot request
+      (sets emergency_request_status='Pending'; patient remains in the main list until approved).
+    - Admin & SubAdmin: can directly approve/shift the patient to the Emergency/Vacant list
+      (removes patient from the normal main schedule list) OR edit an existing Emergency/Vacant slot.
     """
     sched = get_object_or_404(
-        TreatmentSchedule.objects.select_related('patient', 'machine', 'shift', 'technique', 'patient__primary_consultant'),
+        TreatmentSchedule.objects.select_related(
+            'patient', 'machine', 'shift', 'technique', 'patient__primary_consultant',
+            'emergency_requested_machine', 'emergency_requested_shift', 'emergency_requested_by'
+        ),
         id=schedule_id
     )
     patient = sched.patient
+    is_approver = is_admin_or_subadmin(request.user)
 
     if not can_schedule_patient(request.user):
-        messages.error(request, "Access restricted. You do not have permission to assign or modify emergency slots.")
+        messages.error(request, "Access restricted. You do not have permission to apply for or manage emergency slots.")
         return redirect('patient_detail', patient_id=patient.id)
 
     if sched.is_frozen and not is_admin_only(request.user):
@@ -1136,8 +1140,8 @@ def emergency_slot_view(request, schedule_id):
             messages.error(request, f"Treatment Course #{sched.id} cannot be added to an Emergency / Vacant slot because this course is completed or its scheduled start date has passed.")
             return redirect('patient_detail', patient_id=patient.id)
     else:
-        if not is_admin_or_subadmin(request.user):
-            messages.error(request, "Access restricted. Only Admin and SubAdmin are authorized to edit Emergency / Vacant slot details.")
+        if not is_approver:
+            messages.error(request, "Access restricted. Only Admin and SubAdmin are authorized to edit or approve Emergency / Vacant slot details.")
             return redirect('patient_detail', patient_id=patient.id)
 
     all_machines = Machine.objects.filter(is_active=True, treatment_mode='Teletherapy').order_by('display_order', 'name')
@@ -1189,7 +1193,8 @@ def emergency_slot_view(request, schedule_id):
         scheduled_date = sched.original_scheduled_date or sched.date_of_start
 
         if intended_date:
-            is_changing_date = (intended_date != sched.intended_start_date)
+            current_ref_date = sched.intended_start_date if sched.is_emergency_slot else sched.emergency_requested_date
+            is_changing_date = (intended_date != current_ref_date)
             if not sched.is_emergency_slot or is_changing_date:
                 if intended_date < today_date:
                     messages.error(
@@ -1207,47 +1212,94 @@ def emergency_slot_view(request, schedule_id):
         if slot_category == 'Emergency' and not emergency_reason:
             emergency_reason = 'Emergency clinical indication'
 
-        # Store original scheduled date if not already stored
-        if not sched.original_scheduled_date:
-            sched.original_scheduled_date = sched.date_of_start
-
-        # Update machine and shift if provided
+        resolved_machine = None
         if machine_id_val:
             try:
                 mach_id_int = int(machine_id_val)
-                mach_cand = Machine.objects.filter(id=mach_id_int, treatment_mode='Teletherapy', is_active=True).first()
-                if mach_cand:
-                    sched.machine = mach_cand
+                resolved_machine = Machine.objects.filter(id=mach_id_int, treatment_mode='Teletherapy', is_active=True).first()
             except (ValueError, TypeError):
-                pass
+                resolved_machine = None
+
+        resolved_shift = None
+        if shift_id_val:
+            try:
+                resolved_shift = Shift.objects.filter(id=int(shift_id_val)).first()
+            except (ValueError, TypeError):
+                resolved_shift = None
+
+        stamp = timezone.now().strftime("%d-%b-%Y %H:%M")
+
+        if not is_approver:
+            # Consultants and Residents can ONLY apply/submit a request (cannot approve or shift out of main list)
+            was_pending = (sched.emergency_request_status == 'Pending')
+            sched.emergency_request_status = 'Pending'
+            sched.emergency_requested_category = slot_category
+            sched.emergency_requested_date = intended_date
+            sched.emergency_requested_reason = emergency_reason if slot_category == 'Emergency' else ''
+            sched.emergency_requested_machine = resolved_machine if machine_id_val != '' else None
+            sched.emergency_requested_shift = resolved_shift if shift_id_val != '' else None
+            sched.emergency_requested_jr_resident = jr_resident_val or sched.jr_resident
+            sched.emergency_request_notes = notes
+            sched.emergency_requested_by = request.user
+            sched.emergency_requested_at = timezone.now()
+            sched.emergency_rejection_reason = ''
+            # Explicitly retain in main list until Admin/SubAdmin approves
+            sched.is_emergency_slot = False
+            sched.save()
+
+            AuditLog.objects.create(
+                user=request.user,
+                action="EMERGENCY_SLOT_REQUESTED",
+                mr_no=str(patient.mr_no),
+                details=f"Emergency/Vacant slot requested by {request.user.username} for {patient.pt_name} (MR: {patient.mr_no}): Category={slot_category}, Machine={sched.emergency_requested_machine.name if sched.emergency_requested_machine else 'Unassigned'}, Intended Start={intended_date}, Reason={sched.emergency_requested_reason or 'None'}. Pending Admin/SubAdmin approval.",
+                ip_address=request.META.get('REMOTE_ADDR')
+            )
+
+            msg = (
+                "Emergency / Vacant slot request updated and remains pending Admin / SubAdmin approval."
+                if was_pending else
+                "Emergency / Vacant slot request submitted to Admin / SubAdmin for approval. Patient remains in the main list until approved."
+            )
+            messages.success(request, msg)
+
+            if next_url:
+                return redirect(next_url)
+            return redirect('patient_detail', patient_id=patient.id)
+
+        # Admin / SubAdmin: Approve & Shift to Emergency / Vacant slot list (or update existing Emergency slot)
+        if not sched.original_scheduled_date:
+            sched.original_scheduled_date = sched.date_of_start
+
+        if machine_id_val:
+            if resolved_machine:
+                sched.machine = resolved_machine
         elif machine_id_val == '':
             sched.machine = None
 
         if shift_id_val:
-            try:
-                sched.shift_id = int(shift_id_val)
-            except (ValueError, TypeError):
-                pass
+            if resolved_shift:
+                sched.shift = resolved_shift
         elif shift_id_val == '':
             sched.shift = None
 
         if jr_resident_val:
             sched.jr_resident = jr_resident_val
 
-        # Update schedule to Emergency / Vacant slot status
         was_already_emergency = sched.is_emergency_slot
         sched.is_emergency_slot = True
         sched.slot_category = slot_category
         sched.emergency_reason = emergency_reason if slot_category == 'Emergency' else ''
         sched.intended_start_date = intended_date
         sched.status = slot_category  # 'Emergency' or 'Vacant'
-        
+        sched.emergency_request_status = 'Approved'
+        sched.emergency_approved_by = request.user
+        sched.emergency_approved_at = timezone.now()
+        sched.emergency_rejection_reason = ''
+
         # When shifted to Emergency/Vacant list, normal date_of_start is cleared
-        # so patient is removed from the normal schedule list as requested
-        old_scheduled_date_str = sched.date_of_start.strftime("%d-%b-%Y") if sched.date_of_start else "None"
+        # so patient is removed from the normal main schedule list
         sched.date_of_start = None
 
-        stamp = timezone.now().strftime("%d-%b-%Y %H:%M")
         action_type = "EMERGENCY_SLOT_UPDATE" if was_already_emergency else "EMERGENCY_SLOT_ASSIGNED"
         log_entry = f"[{stamp}] {slot_category} slot update (Reason: {emergency_reason or 'None'}, Intended Start: {intended_date or 'TBD'}, Machine: {sched.machine.name if sched.machine else 'Unassigned'}, Shift: {sched.shift.name if sched.shift else 'Unassigned'}, JR: {sched.jr_resident or 'None'})."
         if notes:
@@ -1279,11 +1331,20 @@ def emergency_slot_view(request, schedule_id):
     if scheduled_date and scheduled_date > today_date:
         max_intended_date = (scheduled_date - timedelta(days=1)).isoformat()
 
-    if sched.intended_start_date and sched.intended_start_date >= today_date:
-        if max_intended_date and sched.intended_start_date.isoformat() > max_intended_date:
+    is_pending_request = (not sched.is_emergency_slot and sched.emergency_request_status == 'Pending')
+    form_category = (sched.emergency_requested_category if is_pending_request else sched.slot_category) or 'Emergency'
+    form_reason = (sched.emergency_requested_reason if is_pending_request else sched.emergency_reason) or ''
+    form_machine_id = (sched.emergency_requested_machine_id if is_pending_request and sched.emergency_requested_machine_id is not None else sched.machine_id)
+    form_shift_id = (sched.emergency_requested_shift_id if is_pending_request and sched.emergency_requested_shift_id is not None else sched.shift_id)
+    form_jr_resident = (sched.emergency_requested_jr_resident if is_pending_request and sched.emergency_requested_jr_resident else sched.jr_resident) or ''
+    form_notes = (sched.emergency_request_notes if is_pending_request else '') or ''
+
+    ref_intended_date = sched.emergency_requested_date if is_pending_request else sched.intended_start_date
+    if ref_intended_date and ref_intended_date >= today_date:
+        if max_intended_date and ref_intended_date.isoformat() > max_intended_date:
             default_intended_date = today
         else:
-            default_intended_date = sched.intended_start_date.isoformat()
+            default_intended_date = ref_intended_date.isoformat()
     else:
         default_intended_date = today
 
@@ -1304,6 +1365,14 @@ def emergency_slot_view(request, schedule_id):
         'default_intended_date': default_intended_date,
         'next_url': next_url,
         'is_editing': sched.is_emergency_slot,
+        'is_approver': is_approver,
+        'is_pending_request': is_pending_request,
+        'form_category': form_category,
+        'form_reason': form_reason,
+        'form_machine_id': form_machine_id,
+        'form_shift_id': form_shift_id,
+        'form_jr_resident': form_jr_resident,
+        'form_notes': form_notes,
     }
     return render(request, 'scheduler/emergency_slot_form.html', context)
 
@@ -1333,6 +1402,9 @@ def revert_emergency_slot_view(request, schedule_id):
         sched.is_emergency_slot = False
         sched.slot_category = None
         sched.emergency_reason = None
+        sched.emergency_request_status = None
+        sched.emergency_approved_by = None
+        sched.emergency_approved_at = None
         if sched.original_scheduled_date:
             sched.date_of_start = sched.original_scheduled_date
             sched.status = 'Scheduled'

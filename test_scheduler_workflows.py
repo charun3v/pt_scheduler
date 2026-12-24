@@ -6952,6 +6952,186 @@ def run_tests():
         BackupConfig.objects.all().delete()
         shutil68.rmtree(tmp_root68, ignore_errors=True)
 
+    # --------------------------------------------------------------------------
+    # Test 69: Emergency/Vacant Slot Request vs Admin/SubAdmin Approval & Excel Grid
+    # --------------------------------------------------------------------------
+    print("\n--- Test 69: Emergency/Vacant Slot Request Workflow, Excel-Format Editing & Approval ---")
+    cons_role69 = Role.objects.filter(role_name__iexact='Consultant').first() or Role.objects.filter(role_name__icontains='Consultant').first()
+    User.objects.filter(username='test_cons_69').delete()
+    cons_user69 = User.objects.create_user(username='test_cons_69', password='pass69', first_name='Dr. Test Cons')
+    UserProfile.objects.create(user=cons_user69, role=cons_role69, user_level='CONSULTANT', is_approved=True)
+
+    mach69_a = Machine.objects.filter(treatment_mode='Teletherapy', is_active=True).first()
+    mach69_b = Machine.objects.filter(treatment_mode='Teletherapy', is_active=True).exclude(id=mach69_a.id).first() or mach69_a
+    shift69 = Shift.objects.filter(is_active=True).first()
+    today69 = date.today()
+    sim69 = today69 - timedelta(days=3)
+    main_start69_a = today69 + timedelta(days=12)
+    main_start69_b = today69 + timedelta(days=14)
+    req_date69_a = today69 + timedelta(days=2)
+    req_date69_b = today69 + timedelta(days=3)
+    edited_date69 = today69 + timedelta(days=1)
+    win69_s = (today69 - timedelta(days=5)).isoformat()
+    win69_e = (today69 + timedelta(days=20)).isoformat()
+
+    Patient.objects.filter(mr_no__in=[99990691, 99990692]).delete()
+    pt69_a = Patient.objects.create(
+        mr_no=99990691, pt_name='EM REQ APPROVED PT', age=51, sex='M',
+        diagnosis='CA SPINE METS', primary_consultant=cons_1, created_by=admin_user
+    )
+    sched69_a = TreatmentSchedule.objects.create(
+        patient=pt69_a, treatment_type='Teletherapy', machine=mach69_a, shift=shift69,
+        technique=tech_imrt, special_technique=spec_none, date_of_sim=sim69,
+        date_of_start=main_start69_a, status='Scheduled', created_by=admin_user
+    )
+    pt69_b = Patient.objects.create(
+        mr_no=99990692, pt_name='EM REQ REJECTED PT', age=48, sex='F',
+        diagnosis='CA CERVIX', primary_consultant=cons_1, created_by=admin_user
+    )
+    sched69_b = TreatmentSchedule.objects.create(
+        patient=pt69_b, treatment_type='Teletherapy', machine=mach69_a, shift=shift69,
+        technique=tech_imrt, special_technique=spec_none, date_of_sim=sim69,
+        date_of_start=main_start69_b, status='Scheduled', created_by=admin_user
+    )
+
+    try:
+        c_cons69 = Client()
+        c_cons69.force_login(cons_user69)
+        c_res69 = Client()
+        c_res69.force_login(res_user)
+        c_sub69 = Client()
+        c_sub69.force_login(subadmin_user)
+        c_adm69 = Client()
+        c_adm69.force_login(admin_user)
+
+        # 1. Consultant applies for Emergency slot -> stays Pending, remains in main list!
+        resp_form69 = c_cons69.get(f'/scheduler/course/{sched69_a.id}/emergency-slot/')
+        assert resp_form69.status_code == 200
+        assert 'Submit Emergency / Vacant Slot Request' in resp_form69.content.decode('utf-8')
+
+        resp_req_a = c_cons69.post(f'/scheduler/course/{sched69_a.id}/emergency-slot/', {
+            'slot_category': 'Emergency',
+            'intended_start_date': req_date69_a.isoformat(),
+            'emergency_reason': 'Spinal cord compression',
+            'machine_id': str(mach69_a.id),
+            'shift_id': str(shift69.id),
+            'notes': 'Urgent request from consultant',
+        }, follow=True)
+        assert resp_req_a.status_code == 200
+        sched69_a.refresh_from_db()
+        assert sched69_a.emergency_request_status == 'Pending'
+        assert sched69_a.is_emergency_slot is False, "Consultant cannot auto-approve emergency slot"
+        assert sched69_a.date_of_start == main_start69_a, "Pending request must keep patient in main list"
+        assert sched69_a.emergency_requested_by_id == cons_user69.id
+
+        # 2. Resident applies for Vacant slot -> stays Pending, remains in main list!
+        resp_req_b = c_res69.post(f'/scheduler/course/{sched69_b.id}/emergency-slot/', {
+            'slot_category': 'Vacant',
+            'intended_start_date': req_date69_b.isoformat(),
+            'machine_id': str(mach69_a.id),
+            'shift_id': str(shift69.id),
+        }, follow=True)
+        assert resp_req_b.status_code == 200
+        sched69_b.refresh_from_db()
+        assert sched69_b.emergency_request_status == 'Pending'
+        assert sched69_b.is_emergency_slot is False, "Resident cannot auto-approve emergency/vacant slot"
+        assert sched69_b.date_of_start == main_start69_b
+
+        # 3. Both pending patients MUST remain in the main list (machine_daily_list & manual_schedule_grid)
+        resp_main69 = c_adm69.get(f'/reports/machines/?start_date={win69_s}&end_date={win69_e}')
+        main_mrs = [s.patient.mr_no for s in resp_main69.context['schedules']]
+        assert 99990691 in main_mrs and 99990692 in main_mrs, "Unapproved requests must stay in main list"
+
+        # 4. Consultants and Residents are BLOCKED from approving, rejecting, bulk-acting, or inline-editing
+        for non_app_client in (c_cons69, c_res69):
+            assert non_app_client.post('/reports/emergency-slots/save-row/', {
+                'schedule_id': sched69_a.id,
+                'intended_start_date': edited_date69.isoformat(),
+                'machine_id': str(mach69_b.id),
+            }).status_code == 403
+            non_app_client.post(f'/reports/emergency-slots/{sched69_a.id}/approve/', {})
+            sched69_a.refresh_from_db()
+            assert sched69_a.is_emergency_slot is False, "Consultant/Resident must not be able to approve"
+            non_app_client.post('/reports/emergency-slots/bulk-action/', {
+                'bulk_action': 'approve',
+                'selected_request_ids': [sched69_a.id],
+            })
+            sched69_a.refresh_from_db()
+            assert sched69_a.is_emergency_slot is False
+
+        # 5. SubAdmin sees pending requests in Excel format and edits Date + Machine inline before approving
+        resp_em_page69 = c_sub69.get('/reports/emergency-slots/')
+        assert resp_em_page69.status_code == 200
+        assert sched69_a in resp_em_page69.context['pending_requests']
+        assert sched69_b in resp_em_page69.context['pending_requests']
+        em_page_html69 = resp_em_page69.content.decode('utf-8')
+        assert 'Pending Emergency / Vacant Slot Requests' in em_page_html69
+        assert 'Excel Approval Sheet' in em_page_html69
+
+        resp_save_req69 = c_sub69.post('/reports/emergency-slots/save-row/', {
+            'schedule_id': sched69_a.id,
+            'intended_start_date': edited_date69.isoformat(),
+            'machine_id': str(mach69_b.id),
+            'shift_id': str(shift69.id),
+        }, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        assert resp_save_req69.status_code == 200 and resp_save_req69.json()['success'] is True
+        sched69_a.refresh_from_db()
+        assert sched69_a.emergency_requested_date == edited_date69
+        assert sched69_a.emergency_requested_machine_id == mach69_b.id
+
+        # 6. SubAdmin approves sched69_a -> removed from main list, moved to Emergency/Vacant list!
+        resp_app_a = c_sub69.post(f'/reports/emergency-slots/{sched69_a.id}/approve/', {}, follow=True)
+        assert resp_app_a.status_code == 200
+        sched69_a.refresh_from_db()
+        assert sched69_a.is_emergency_slot is True
+        assert sched69_a.emergency_request_status == 'Approved'
+        assert sched69_a.date_of_start is None, "Approved emergency patient must be removed from main list"
+        assert sched69_a.intended_start_date == edited_date69
+        assert sched69_a.machine_id == mach69_b.id
+        assert sched69_a.emergency_approved_by_id == subadmin_user.id
+
+        # 7. Admin rejects sched69_b -> retained in main list, NOT moved to Emergency/Vacant list!
+        resp_rej_b = c_adm69.post(f'/reports/emergency-slots/{sched69_b.id}/reject/', {'rejection_reason': 'Can wait for regular slot'}, follow=True)
+        assert resp_rej_b.status_code == 200
+        sched69_b.refresh_from_db()
+        assert sched69_b.emergency_request_status == 'Rejected'
+        assert sched69_b.is_emergency_slot is False
+        assert sched69_b.date_of_start == main_start69_b, "Rejected patient must remain in main list"
+
+        # Verify main list vs emergency list membership
+        resp_main69_after = c_adm69.get(f'/reports/machines/?start_date={win69_s}&end_date={win69_e}')
+        main_mrs_after = [s.patient.mr_no for s in resp_main69_after.context['schedules']]
+        assert 99990691 not in main_mrs_after, "Approved patient must be removed from main list"
+        assert 99990692 in main_mrs_after, "Rejected patient must be retained in main list"
+
+        resp_em_after69 = c_adm69.get('/reports/emergency-slots/?preset=all')
+        assert sched69_a in resp_em_after69.context['schedules']
+        assert sched69_b not in resp_em_after69.context['schedules']
+
+        # 8. Admin edits Date and Machine directly on the approved Excel list before printing
+        final_print_date69 = today69 + timedelta(days=4)
+        resp_save_app69 = c_adm69.post('/reports/emergency-slots/save-row/', {
+            'schedule_id': sched69_a.id,
+            'intended_start_date': final_print_date69.isoformat(),
+            'machine_id': str(mach69_a.id),
+            'shift_id': str(shift69.id),
+        }, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
+        assert resp_save_app69.status_code == 200 and resp_save_app69.json()['success'] is True
+        sched69_a.refresh_from_db()
+        assert sched69_a.intended_start_date == final_print_date69
+        assert sched69_a.machine_id == mach69_a.id
+
+        resp_print69 = c_adm69.get(
+            f'/reports/print-emergency-schedule/?machines=all&modality=Teletherapy&start_date={today69.isoformat()}&end_date={(today69 + timedelta(days=10)).isoformat()}'
+        )
+        assert resp_print69.status_code == 200
+        assert 'Em Req Approved Pt' in resp_print69.content.decode('utf-8')
+
+        print("✓ Test 69 Passed: Consultant/Resident Emergency request-only, Admin/SubAdmin Excel-format editing & approval/rejection, main-list removal vs retention, and pre-print edits verified.")
+    finally:
+        Patient.objects.filter(mr_no__in=[99990691, 99990692]).delete()
+        User.objects.filter(username='test_cons_69').delete()
+
     print("\n==================================================")
     print("ALL RADIOTHERAPY SCHEDULER TESTS PASSED (100% GREEN)!")
     print("==================================================")

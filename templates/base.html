@@ -89,7 +89,7 @@
             <a href="{% url 'unit_stats' %}" class="action-ribbon-btn">🏥 Unit Stats</a>
             <a href="{% url 'simulation_report' %}" class="action-ribbon-btn">🔬 Simulation Stats</a>
             {% endif %}
-            <a href="{% url 'emergency_slots_report' %}" class="action-ribbon-btn" style="color: #b22222; font-weight: bold;">🚨 Emergency Slots</a>
+            <a href="{% url 'emergency_slots_report' %}" class="action-ribbon-btn" style="color: #b22222; font-weight: bold;">🚨 Emergency Slots{% if IS_ADMIN_OR_SUBADMIN and PENDING_EMERGENCY_REQUESTS_COUNT %} <span style="background: #dc2626; color: #fff; font-size: 10px; padding: 0 5px; border-radius: 10px; margin-left: 2px;">{{ PENDING_EMERGENCY_REQUESTS_COUNT }}</span>{% endif %}</a>
 
             {% if CAN_VIEW_MACHINE_STATS_SUMMARY %}
             <a href="{% url 'machine_stats_summary' %}" class="action-ribbon-btn" style="color: #0369a1; font-weight: bold;" title="Machine Stats Spreadsheet (Patients Treated / New Cases)">📈 Machine Stats</a>

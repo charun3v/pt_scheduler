@@ -14,7 +14,13 @@
                 <span style="font-size: 20px;">🚨</span>
                 <div>
                     <h2 style="margin: 0; font-size: 16px; font-weight: 700; letter-spacing: 0.3px;">
-                        {% if is_editing %}Edit Teletherapy Emergency / Teletherapy Slot Assignment{% else %}Teletherapy Emergency / Teletherapy Slot Assignment{% endif %}
+                        {% if is_editing %}
+                            Edit Teletherapy Emergency / Teletherapy Slot Assignment
+                        {% elif not is_approver %}
+                            {% if is_pending_request %}Update Emergency / Vacant Slot Request (Pending Approval){% else %}Apply for Emergency / Vacant Slot{% endif %}
+                        {% else %}
+                            Teletherapy Emergency / Teletherapy Slot Assignment
+                        {% endif %}
                     </h2>
                     <div style="font-size: 11px; opacity: 0.9; margin-top: 2px;">
                         Course #{{ sched.id }} &bull; {{ sched.treatment_type }}
@@ -82,12 +88,14 @@
             <input type="hidden" name="next" value="{{ next_url }}">
 
             <!-- Notice Banner -->
-            <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 4px; padding: 10px 14px; margin-bottom: 18px; font-size: 12px; color: #92400e; display: flex; align-items: center; gap: 8px;">
-                <span style="font-size: 18px;">⚠️</span>
+            <div style="background: {% if not is_approver %}#eff6ff{% else %}#fffbeb{% endif %}; border: 1px solid {% if not is_approver %}#93c5fd{% else %}#fde68a{% endif %}; border-radius: 4px; padding: 10px 14px; margin-bottom: 18px; font-size: 12px; color: {% if not is_approver %}#1e40af{% else %}#92400e{% endif %}; display: flex; align-items: center; gap: 8px;">
+                <span style="font-size: 18px;">{% if not is_approver %}📨{% else %}⚠️{% endif %}</span>
                 <div>
                     <strong>Clinical Notice:</strong> 
                     {% if is_editing %}
                         Updating dedicated Emergency / Vacant slot attributes. These patients remain isolated from the regular daily machine start quota.
+                    {% elif not is_approver %}
+                        Consultants and Residents can only <strong>apply</strong> for Emergency / Vacant slots. Your request will be sent to <strong>Admin / SubAdmin</strong> for approval — this patient will remain in the main list until approved.
                     {% else %}
                         Once approved, <em>"Patient has been shifted to Emergency / Vacant slot list - will be removed from the normal schedule list."</em> This action will be recorded in the system audit trail.
                     {% endif %}
@@ -101,11 +109,11 @@
                 </label>
                 <div style="display: flex; gap: 16px; align-items: center; background: #f8fafc; border: 1px solid #e2e8f0; padding: 10px 14px; border-radius: 4px;">
                     <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; cursor: pointer; color: #991b1b;">
-                        <input type="radio" name="slot_category" value="Emergency" id="catEmergency" {% if sched.slot_category != 'Vacant' %}checked{% endif %} onchange="toggleReasonField();">
+                        <input type="radio" name="slot_category" value="Emergency" id="catEmergency" {% if form_category != 'Vacant' %}checked{% endif %} onchange="toggleReasonField();">
                         <span>🚨 Emergency Slot</span>
                     </label>
                     <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; cursor: pointer; color: #0369a1;">
-                        <input type="radio" name="slot_category" value="Vacant" id="catVacant" {% if sched.slot_category == 'Vacant' %}checked{% endif %} onchange="toggleReasonField();">
+                        <input type="radio" name="slot_category" value="Vacant" id="catVacant" {% if form_category == 'Vacant' %}checked{% endif %} onchange="toggleReasonField();">
                         <span>⚡ Vacant Slot Filling</span>
                     </label>
                 </div>
@@ -136,7 +144,7 @@
             </div>
 
             <!-- Field 3: Reason for Emergency (Select Dropdown) -->
-            <div id="reasonContainer" style="margin-bottom: 16px; {% if sched.slot_category == 'Vacant' %}display: none;{% endif %}">
+            <div id="reasonContainer" style="margin-bottom: 16px; {% if form_category == 'Vacant' %}display: none;{% endif %}">
                 <label for="emergency_reason" style="display: block; font-weight: bold; font-size: 12px; color: #111; margin-bottom: 4px;">
                     Reason for Emergency: *
                 </label>
@@ -145,21 +153,21 @@
                             style="width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 13px; border: 1px solid #707070; border-radius: 3px; font-weight: 600; color: #991b1b; background: #ffffff; cursor: pointer;">
                         <option value="">-- Select Reason for Emergency --</option>
                         {% for r in emergency_reasons %}
-                        <option value="{{ r }}" {% if sched.emergency_reason == r %}selected{% endif %}>{{ r }}</option>
+                        <option value="{{ r }}" {% if form_reason == r %}selected{% endif %}>{{ r }}</option>
                         {% endfor %}
-                        {% if sched.emergency_reason and sched.emergency_reason not in emergency_reasons %}
-                        <option value="{{ sched.emergency_reason }}" selected>{{ sched.emergency_reason }} (Current)</option>
+                        {% if form_reason and form_reason not in emergency_reasons %}
+                        <option value="{{ form_reason }}" selected>{{ form_reason }} (Current)</option>
                         {% endif %}
                     </select>
 
                     <!-- Optional custom details field when "Others" is selected -->
-                    <div id="customReasonWrapper" style="margin-top: 8px; {% if sched.emergency_reason != 'Others' and sched.emergency_reason in emergency_reasons or not sched.emergency_reason %}display: none;{% endif %}">
+                    <div id="customReasonWrapper" style="margin-top: 8px; {% if form_reason != 'Others' and form_reason in emergency_reasons or not form_reason %}display: none;{% endif %}">
                         <label for="custom_emergency_reason" style="display: block; font-size: 11px; font-weight: 600; color: #4b5563; margin-bottom: 3px;">
                             Specify Details for "Others" / Custom Indication:
                         </label>
                         <input type="text" name="custom_emergency_reason" id="custom_emergency_reason"
                                placeholder="Enter custom clinical indication / details..."
-                               value="{% if sched.emergency_reason and sched.emergency_reason not in emergency_reasons %}{{ sched.emergency_reason }}{% endif %}"
+                               value="{% if form_reason and form_reason not in emergency_reasons %}{{ form_reason }}{% endif %}"
                                style="width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 12px; border: 1px solid #707070; border-radius: 3px; color: #991b1b;">
                     </div>
                 </div>
@@ -182,7 +190,7 @@
                         <select name="machine_id" id="machineSelect" style="width: 100%; box-sizing: border-box; padding: 6px 8px; font-size: 12px; border: 1px solid #707070; border-radius: 3px; background: #fff;">
                             <option value="">-- Machine Unassigned --</option>
                             {% for m in all_machines %}
-                            <option value="{{ m.id }}" {% if sched.machine_id == m.id %}selected{% endif %}>
+                            <option value="{{ m.id }}" {% if form_machine_id == m.id %}selected{% endif %}>
                                 {{ m.name }} [{{ m.alias|default:m.name }}]
                             </option>
                             {% endfor %}
@@ -197,7 +205,7 @@
                         <select name="shift_id" id="shiftSelect" style="width: 100%; box-sizing: border-box; padding: 6px 8px; font-size: 12px; border: 1px solid #707070; border-radius: 3px; background: #fff;">
                             <option value="">-- Shift Unassigned --</option>
                             {% for sh in all_shifts %}
-                            <option value="{{ sh.id }}" {% if sched.shift_id == sh.id %}selected{% endif %}>
+                            <option value="{{ sh.id }}" {% if form_shift_id == sh.id %}selected{% endif %}>
                                 {{ sh.name }} ({{ sh.start_time|time:"H:i" }}-{{ sh.end_time|time:"H:i" }})
                             </option>
                             {% endfor %}
@@ -213,13 +221,13 @@
                             <option value="">-- None / Unassigned --</option>
                             {% for jr in jr_users %}
                                 {% with jr_name=jr.get_full_name|default:jr.username %}
-                                <option value="{{ jr_name }}" {% if sched.jr_resident == jr_name %}selected{% endif %}>
+                                <option value="{{ jr_name }}" {% if form_jr_resident == jr_name %}selected{% endif %}>
                                     {{ jr_name }} ({{ jr.username }})
                                 </option>
                                 {% endwith %}
                             {% endfor %}
-                            {% if sched.jr_resident and sched.jr_resident not in jr_user_names %}
-                                <option value="{{ sched.jr_resident }}" selected>{{ sched.jr_resident }} (Legacy)</option>
+                            {% if form_jr_resident and form_jr_resident not in jr_user_names %}
+                                <option value="{{ form_jr_resident }}" selected>{{ form_jr_resident }} (Legacy)</option>
                             {% endif %}
                         </select>
                     </div>
@@ -231,8 +239,8 @@
                 <label style="display: block; font-weight: 600; font-size: 12px; color: #333; margin-bottom: 4px;">
                     Clinical / Setup Notes:
                 </label>
-                <textarea name="notes" rows="3" placeholder="Enter clinical notes, on-call consultant approval, or machine slot coordination details..."
-                          style="width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 12px; border: 1px solid #707070; border-radius: 3px; font-family: inherit;"></textarea>
+                <textarea name="notes" rows="3" placeholder="Enter clinical notes, indication details, or machine slot coordination details..."
+                          style="width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 12px; border: 1px solid #707070; border-radius: 3px; font-family: inherit;">{{ form_notes }}</textarea>
             </div>
 
             <!-- Footer Action Buttons -->
@@ -241,9 +249,11 @@
                     Cancel
                 </a>
                 <button type="submit"
-                        style="background: #b91c1c; color: #ffffff; border: 1px solid #991b1b; padding: 8px 22px; font-weight: bold; font-size: 13px; border-radius: 4px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 4px rgba(185,28,28,0.2);">
+                        style="background: {% if not is_approver %}#0369a1{% else %}#b91c1c{% endif %}; color: #ffffff; border: 1px solid {% if not is_approver %}#075985{% else %}#991b1b{% endif %}; padding: 8px 22px; font-weight: bold; font-size: 13px; border-radius: 4px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 4px rgba(0,0,0,0.18);">
                     {% if is_editing %}
                         💾 Save Emergency / Vacant Slot Changes
+                    {% elif not is_approver %}
+                        {% if is_pending_request %}📨 Update Emergency / Vacant Slot Request{% else %}📨 Submit Emergency / Vacant Slot Request{% endif %}
                     {% else %}
                         ⚡ Approve & Shift to Emergency / Vacant Slot List
                     {% endif %}

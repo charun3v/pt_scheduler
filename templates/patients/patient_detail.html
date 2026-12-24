@@ -481,10 +481,31 @@
                                         
                                         {% if s.treatment_type != 'Brachytherapy' %}
                                             {% if not s.is_emergency_slot %}
-                                                {% if s.can_add_to_emergency %}
-                                                <a href="{% url 'emergency_slot_view' s.id %}" class="action-ribbon-btn" style="padding: 2px 6px; font-size: 10px; color: #b91c1c; border-color: #f87171; background: #fff5f5; font-weight: 600;" title="Shift patient to Emergency or Vacant slot list">
-                                                    🚨 Add to Emergency slot
-                                                </a>
+                                                {% if s.emergency_request_status == 'Pending' %}
+                                                    <span class="badge-status" style="background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; padding: 2px 6px; font-size: 10px; font-weight: 700; border-radius: 3px;" title="Requested on {{ s.emergency_requested_at|date:'d-M-Y H:i' }} by {{ s.emergency_requested_by.username|default:'User' }} for {{ s.emergency_requested_date|date:'d-M-Y'|default:'TBD' }}">
+                                                        ⏳ Emergency Request Pending
+                                                    </span>
+                                                    {% if IS_ADMIN_OR_SUBADMIN %}
+                                                    <a href="{% url 'emergency_slots_report' %}" class="action-ribbon-btn" style="padding: 2px 6px; font-size: 10px; color: #047857; border-color: #10b981; background: #ecfdf5; font-weight: 700;" title="Review and approve/reject in Emergency Slots Excel Queue">
+                                                        ✅ Review / Approve
+                                                    </a>
+                                                    <a href="{% url 'emergency_slot_view' s.id %}" class="action-ribbon-btn" style="padding: 2px 6px; font-size: 10px; color: #b91c1c; border-color: #f87171; background: #fff5f5; font-weight: 600;" title="Approve or edit slot directly">
+                                                        🚨 Add to Emergency slot
+                                                    </a>
+                                                    {% else %}
+                                                    <a href="{% url 'emergency_slot_view' s.id %}" class="action-ribbon-btn" style="padding: 2px 6px; font-size: 10px; color: #0369a1; border-color: #7dd3fc; background: #f0f9ff; font-weight: 600;" title="Update pending Emergency / Vacant slot request (requires Admin/SubAdmin approval)">
+                                                        ✏️ Update Request
+                                                    </a>
+                                                    {% endif %}
+                                                {% elif s.can_add_to_emergency %}
+                                                    {% if s.emergency_request_status == 'Rejected' %}
+                                                    <span class="badge-status" style="background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; padding: 2px 6px; font-size: 10px; font-weight: 600; border-radius: 3px;" title="Not approved: {{ s.emergency_rejection_reason|default:'Retained in main list' }}">
+                                                        ❌ Emergency Not Approved
+                                                    </span>
+                                                    {% endif %}
+                                                    <a href="{% url 'emergency_slot_view' s.id %}" class="action-ribbon-btn" style="padding: 2px 6px; font-size: 10px; color: #b91c1c; border-color: #f87171; background: #fff5f5; font-weight: 600;" title="{% if IS_ADMIN_OR_SUBADMIN %}Shift patient to Emergency or Vacant slot list{% else %}Apply for Emergency or Vacant slot (requires Admin/SubAdmin approval){% endif %}">
+                                                        {% if IS_ADMIN_OR_SUBADMIN %}🚨 Add to Emergency slot{% else %}🚨 Apply for Emergency slot{% endif %}
+                                                    </a>
                                                 {% else %}
                                                 <span class="action-ribbon-btn" style="padding: 2px 6px; font-size: 10px; color: #94a3b8; border-color: #cbd5e1; background: #f8fafc; font-weight: 600; cursor: not-allowed; opacity: 0.6;" title="Add to Emergency slot is inactive because this course is completed or its schedule date has passed.">
                                                     🚨 Add to Emergency slot

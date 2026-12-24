@@ -300,11 +300,46 @@ class TreatmentSchedule(models.Model):
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='Scheduled')
 
     # Emergency / Vacant Slot Filling fields
+    EMERGENCY_REQUEST_STATUS_CHOICES = [
+        ('Pending', 'Pending Approval'),
+        ('Approved', 'Approved'),
+        ('Rejected', 'Rejected'),
+    ]
     is_emergency_slot = models.BooleanField(default=False, db_index=True, verbose_name="Is Emergency / Vacant Slot")
     slot_category = models.CharField(max_length=50, blank=True, null=True, choices=[('Emergency', 'Emergency Slot'), ('Vacant', 'Vacant Slot Filling')], verbose_name="Slot Category")
     emergency_reason = models.CharField(max_length=150, blank=True, null=True, verbose_name="Reason for Emergency")
     intended_start_date = models.DateField(blank=True, null=True, verbose_name="Intended Start Date")
     original_scheduled_date = models.DateField(blank=True, null=True, verbose_name="Original Scheduled Date")
+
+    # Emergency / Vacant Slot Request & Admin/SubAdmin Approval Workflow
+    emergency_request_status = models.CharField(
+        max_length=20, blank=True, null=True, choices=EMERGENCY_REQUEST_STATUS_CHOICES,
+        db_index=True, verbose_name="Emergency Request Status"
+    )
+    emergency_requested_category = models.CharField(max_length=50, blank=True, null=True, verbose_name="Requested Slot Category")
+    emergency_requested_date = models.DateField(blank=True, null=True, verbose_name="Requested Intended Start Date")
+    emergency_requested_reason = models.CharField(max_length=150, blank=True, null=True, verbose_name="Requested Emergency Reason")
+    emergency_requested_machine = models.ForeignKey(
+        Machine, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='requested_emergency_schedules', verbose_name="Requested Machine"
+    )
+    emergency_requested_shift = models.ForeignKey(
+        Shift, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='requested_emergency_schedules', verbose_name="Requested Shift"
+    )
+    emergency_requested_jr_resident = models.CharField(max_length=150, blank=True, null=True, verbose_name="Requested Junior Resident")
+    emergency_request_notes = models.TextField(blank=True, null=True, verbose_name="Emergency Request Notes")
+    emergency_requested_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='requested_emergency_slots', verbose_name="Requested By"
+    )
+    emergency_requested_at = models.DateTimeField(null=True, blank=True, verbose_name="Requested At")
+    emergency_approved_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='approved_emergency_slots', verbose_name="Reviewed / Approved By"
+    )
+    emergency_approved_at = models.DateTimeField(null=True, blank=True, verbose_name="Reviewed / Approved At")
+    emergency_rejection_reason = models.CharField(max_length=255, blank=True, null=True, verbose_name="Rejection / Non-Approval Reason")
 
     # Actual Treatment Delivery & Status Tracking
     actual_start_date = models.DateField(null=True, blank=True, verbose_name="Actual Start Date")
