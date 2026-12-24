@@ -9,7 +9,7 @@ from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
-from apps.core.models import AuditLog, PrintTemplateConfig
+from apps.core.models import AuditLog, PrintTemplateConfig, format_user_display_name
 from apps.core.permissions import (
     can_approve_machine_stats,
     can_enter_machine_stats,
@@ -641,8 +641,8 @@ def rtt_machine_stats_pdf_view(request):
             if idx > 0:
                 elements.append(Spacer(1, 5 * mm))
 
-            approver = stat.approved_by.first_name or stat.approved_by.username if stat.approved_by else '-'
-            entered = stat.entered_by.first_name or stat.entered_by.username if stat.entered_by else '-'
+            approver = format_user_display_name(stat.approved_by) if stat.approved_by else '-'
+            entered = format_user_display_name(stat.entered_by) if stat.entered_by else '-'
             status_str = f"Approved by {approver}" if stat.status == 'Approved' else "Pending Approval"
 
             elements.append(

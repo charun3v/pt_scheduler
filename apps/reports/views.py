@@ -15,7 +15,7 @@ from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 
 from apps.scheduler.models import Machine, TreatmentSchedule, Shift, Holiday
 from apps.patients.models import Patient
-from apps.core.models import Consultant, AuditLog, Designation, PrintTemplateConfig
+from apps.core.models import Consultant, AuditLog, Designation, PrintTemplateConfig, format_user_display_name
 from apps.core.permissions import (
     is_admin_or_subadmin, is_admin_only, can_print_schedules, is_frontdesk_nursing_or_physics,
     can_view_pending_patients, get_four_months_ago
@@ -775,10 +775,12 @@ def _approve_emergency_schedule(sched, approver, ip_addr, intended_date=None, ma
     sched.emergency_approved_at = timezone.now()
     sched.emergency_rejection_reason = ''
 
-    stamp = timezone.now().strftime("%d-%b-%Y %H:%M")
-    req_by = sched.emergency_requested_by.username if sched.emergency_requested_by else 'Unknown'
+    stamp = timezone.localtime().strftime("%d-%b-%Y %H:%M:%S")
+    req_by = format_user_display_name(sched.emergency_requested_by) if sched.emergency_requested_by else 'Direct'
+    req_at_str = timezone.localtime(sched.emergency_requested_at).strftime("%d-%b-%Y %H:%M:%S") if sched.emergency_requested_at else '-'
+    approver_name = format_user_display_name(approver)
     log_line = (
-        f"[{stamp}] {slot_cat} slot APPROVED by {approver.username} (Requested by: {req_by}, "
+        f"[{stamp}] {slot_cat} slot APPROVED by {approver_name} (Requested by: {req_by} on {req_at_str}, "
         f"Intended Start: {final_date or 'TBD'}, Machine: {final_machine.name if final_machine else 'Unassigned'}, "
         f"Shift: {final_shift.name if final_shift else 'Unassigned'})."
     )
@@ -792,7 +794,8 @@ def _approve_emergency_schedule(sched, approver, ip_addr, intended_date=None, ma
         action="EMERGENCY_SLOT_APPROVED",
         mr_no=str(sched.patient.mr_no),
         details=(
-            f"Approved {slot_cat} slot for {sched.patient.pt_name} (MR: {sched.patient.mr_no}). "
+            f"[{stamp}] Approved {slot_cat} slot by {approver_name} (Requested by: {req_by} on {req_at_str}) "
+            f"for {sched.patient.pt_name} (MR: {sched.patient.mr_no}). "
             f"Removed from main list and moved to Emergency/Vacant list "
             f"(Machine: {final_machine.name if final_machine else 'Unassigned'}, Intended Start: {final_date or 'TBD'})."
         ),
@@ -957,11 +960,15 @@ def reject_emergency_slot_view(request, schedule_id):
     sched.is_emergency_slot = False
     sched.save()
 
+    stamp = timezone.localtime().strftime("%d-%b-%Y %H:%M:%S")
+    reviewer_name = format_user_display_name(request.user)
+    req_by = format_user_display_name(sched.emergency_requested_by) if sched.emergency_requested_by else 'Unknown'
+    req_at_str = timezone.localtime(sched.emergency_requested_at).strftime("%d-%b-%Y %H:%M:%S") if sched.emergency_requested_at else '-'
     AuditLog.objects.create(
         user=request.user,
         action="EMERGENCY_SLOT_REJECTED",
         mr_no=str(sched.patient.mr_no),
-        details=f"Emergency/Vacant slot request NOT approved for {sched.patient.pt_name} (MR: {sched.patient.mr_no}). Patient retained in main list. Reason: {reason}",
+        details=f"[{stamp}] Emergency/Vacant slot request NOT approved by {reviewer_name} (Requested by: {req_by} on {req_at_str}) for {sched.patient.pt_name} (MR: {sched.patient.mr_no}). Patient retained in main list. Reason: {reason}",
         ip_address=request.META.get('REMOTE_ADDR'),
     )
     messages.warning(
@@ -1030,11 +1037,13 @@ def bulk_emergency_slot_action_view(request):
             sched.emergency_rejection_reason = 'Not approved in bulk review'
             sched.is_emergency_slot = False
             sched.save()
+            stamp_rej = timezone.localtime().strftime("%d-%b-%Y %H:%M:%S")
+            reviewer_name = format_user_display_name(request.user)
             AuditLog.objects.create(
                 user=request.user,
                 action="EMERGENCY_SLOT_REJECTED",
                 mr_no=str(sched.patient.mr_no),
-                details=f"Bulk non-approval of Emergency/Vacant slot request for {sched.patient.pt_name} (MR: {sched.patient.mr_no}). Patient retained in main list.",
+                details=f"[{stamp_rej}] Bulk non-approval by {reviewer_name} of Emergency/Vacant slot request for {sched.patient.pt_name} (MR: {sched.patient.mr_no}). Patient retained in main list.",
                 ip_address=request.META.get('REMOTE_ADDR'),
             )
             count_done += 1
@@ -1900,7 +1909,7 @@ def export_emergency_slots_excel(schedules):
     ws = wb.active
     ws.title = "Emergency Slots"
 
-    ws.merge_cells('A1:J1')
+    ws.merge_cells('A1:L1')
     ws['A1'] = "KIDWAI MEMORIAL INSTITUTE OF ONCOLOGY - EMERGENCY & VACANT SLOTS QUEUE"
     ws['A1'].font = Font(name="Calibri", size=13, bold=True, color="991B1B")
     ws['A1'].alignment = Alignment(horizontal="center")
@@ -1908,7 +1917,7 @@ def export_emergency_slots_excel(schedules):
     headers = [
         "MR No.", "Patient Name", "Classification", "Intended Start",
         "Emergency Indication / Reason", "Machine", "Shift", "Consultant",
-        "Unit", "Status"
+        "Unit", "Status", "Requested By & Date/Time", "Approved By & Date/Time"
     ]
     ws.append([])
     ws.append(headers)
@@ -1923,6 +1932,16 @@ def export_emergency_slots_excel(schedules):
         cell.alignment = Alignment(horizontal="center" if col_num in (1, 3, 4, 7, 9, 10) else "left")
 
     for s in schedules:
+        req_str = (
+            f"{format_user_display_name(s.emergency_requested_by)} ({timezone.localtime(s.emergency_requested_at).strftime('%d-%b-%Y %H:%M')})"
+            if s.emergency_requested_by and s.emergency_requested_at else
+            (format_user_display_name(s.emergency_requested_by) if s.emergency_requested_by else "-")
+        )
+        app_str = (
+            f"{format_user_display_name(s.emergency_approved_by)} ({timezone.localtime(s.emergency_approved_at).strftime('%d-%b-%Y %H:%M')})"
+            if s.emergency_approved_by and s.emergency_approved_at else
+            (format_user_display_name(s.emergency_approved_by) if s.emergency_approved_by else "-")
+        )
         ws.append([
             s.patient.mr_no,
             s.patient.pt_name,
@@ -1933,7 +1952,9 @@ def export_emergency_slots_excel(schedules):
             s.shift.name if s.shift else "-",
             s.patient.primary_consultant.name if s.patient.primary_consultant else "-",
             s.patient.unit or "I",
-            s.status
+            s.status,
+            req_str,
+            app_str,
         ])
 
     for col in ws.columns:
@@ -1956,9 +1977,19 @@ def export_emergency_slots_csv(schedules):
     writer.writerow([
         "MR No.", "Patient Name", "Classification", "Intended Start",
         "Emergency Indication / Reason", "Machine", "Shift", "Consultant",
-        "Unit", "Status"
+        "Unit", "Status", "Requested By & Date/Time", "Approved By & Date/Time"
     ])
     for s in schedules:
+        req_str = (
+            f"{format_user_display_name(s.emergency_requested_by)} ({timezone.localtime(s.emergency_requested_at).strftime('%d-%b-%Y %H:%M')})"
+            if s.emergency_requested_by and s.emergency_requested_at else
+            (format_user_display_name(s.emergency_requested_by) if s.emergency_requested_by else "-")
+        )
+        app_str = (
+            f"{format_user_display_name(s.emergency_approved_by)} ({timezone.localtime(s.emergency_approved_at).strftime('%d-%b-%Y %H:%M')})"
+            if s.emergency_approved_by and s.emergency_approved_at else
+            (format_user_display_name(s.emergency_approved_by) if s.emergency_approved_by else "-")
+        )
         writer.writerow([
             s.patient.mr_no,
             s.patient.pt_name,
@@ -1969,7 +2000,9 @@ def export_emergency_slots_csv(schedules):
             s.shift.name if s.shift else "-",
             s.patient.primary_consultant.name if s.patient.primary_consultant else "-",
             s.patient.unit or "I",
-            s.status
+            s.status,
+            req_str,
+            app_str,
         ])
     return response
 

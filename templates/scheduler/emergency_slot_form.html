@@ -217,19 +217,24 @@
                         <label for="jrResidentSelect" style="display: block; font-size: 11px; font-weight: 600; margin-bottom: 3px; color: #334155;">
                             Junior Resident:
                         </label>
+                        {% if user_is_resident_only %}
+                        <input type="text" id="jrResidentSelect" value="{{ default_jr_val }}" readonly
+                               style="width: 100%; box-sizing: border-box; padding: 6px 8px; font-size: 12px; border: 1px solid #cbd5e1; border-radius: 3px; background: #f1f5f9; font-weight: 600; cursor: not-allowed;"
+                               title="Auto-populated from your logged-in Resident account (non-editable)">
+                        <input type="hidden" name="jr_resident" value="{{ default_jr_val }}">
+                        {% else %}
                         <select name="jr_resident" id="jrResidentSelect" style="width: 100%; box-sizing: border-box; padding: 6px 8px; font-size: 12px; border: 1px solid #707070; border-radius: 3px; background: #fff;">
                             <option value="">-- None / Unassigned --</option>
-                            {% for jr in jr_users %}
-                                {% with jr_name=jr.get_full_name|default:jr.username %}
-                                <option value="{{ jr_name }}" {% if form_jr_resident == jr_name %}selected{% endif %}>
-                                    {{ jr_name }} ({{ jr.username }})
+                            {% for jr in jr_options %}
+                                <option value="{{ jr.prefixed_name }}" {% if form_jr_resident == jr.prefixed_name %}selected{% endif %}>
+                                    {{ jr.prefixed_name }}
                                 </option>
-                                {% endwith %}
                             {% endfor %}
                             {% if form_jr_resident and form_jr_resident not in jr_user_names %}
-                                <option value="{{ form_jr_resident }}" selected>{{ form_jr_resident }} (Legacy)</option>
+                                <option value="{{ form_jr_resident }}" selected>{{ form_jr_resident }}</option>
                             {% endif %}
                         </select>
+                        {% endif %}
                     </div>
                 </div>
             </div>

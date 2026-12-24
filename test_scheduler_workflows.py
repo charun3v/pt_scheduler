@@ -1613,21 +1613,27 @@ def run_tests():
     login_msgs = [m.message for m in resp_attempt_login.context['messages']]
     assert any("admin approval" in m.lower() for m in login_msgs), "Login must inform user that account is awaiting Admin approval"
 
-    # 6. Security Boundary: SubAdmin CANNOT see pending approval queue or approve
+    # 6. Security Boundary: SubAdmin CAN view pending approvals and approve after confirming,
+    #    but CANNOT hide/unhide, delete, create, or edit existing user profiles
     c.force_login(subadmin_user)
     resp_subadmin_dash = c.get('/dashboard/')
     assert resp_subadmin_dash.status_code == 200
     subadmin_html = resp_subadmin_dash.content.decode('utf-8')
-    assert "Pending User Account Approvals" not in subadmin_html, "SubAdmin must NOT see the Admin-exclusive pending approvals card"
+    assert "Pending User Account Approvals" in subadmin_html, "SubAdmin must see pending user account approvals queue"
 
-    resp_subadmin_approve = c.get(f'/users/{reg_user.id}/approve/')
+    resp_subadmin_review = c.get(f'/users/{reg_user.id}/approve/')
+    assert resp_subadmin_review.status_code == 200
     reg_user.refresh_from_db()
-    assert reg_user.is_active is False, "SubAdmin must NOT be permitted to approve users"
+    assert reg_user.is_active is False, "GET confirmation page must NOT auto-approve user"
     assert reg_user.profile.is_approved is False
 
     resp_subadmin_hide = c.get(f'/users/{reg_user.id}/toggle-hide-dashboard/')
     reg_user.profile.refresh_from_db()
     assert reg_user.profile.is_hidden_from_dashboard is False, "SubAdmin must NOT be permitted to hide accounts"
+
+    # SubAdmin blocked from creating or editing user profiles
+    assert c.get('/users/new/').status_code == 302, "SubAdmin must not be allowed to create users"
+    assert c.get(f'/users/{res_user.id}/edit/').status_code == 302, "SubAdmin must not be allowed to edit user profiles"
 
     # 7. Admin Dashboard: Pending Queue visible, Hide/Unhide toggle
     c.force_login(admin_user)
@@ -7131,6 +7137,135 @@ def run_tests():
     finally:
         Patient.objects.filter(mr_no__in=[99990691, 99990692]).delete()
         User.objects.filter(username='test_cons_69').delete()
+
+    # --------------------------------------------------------------------------
+    # Test 70: SubAdmin User Profile Lock vs Approval, Resident JR Auto-Fill Lock,
+    #          Prefixed Names Without (username), and Emergency Date/Time Logging
+    # --------------------------------------------------------------------------
+    print("\n--- Test 70: SubAdmin User Approval/Edit Lock, Resident JR Lock, Prefixed Names & Emergency Timestamps ---")
+    User.objects.filter(username__in=['test_disha_70', 'test_cons_70', 'test_pending_70']).delete()
+    Patient.objects.filter(mr_no__in=[99990701, 99990702]).delete()
+
+    cons_role70 = Role.objects.filter(role_name__iexact='Consultant').first() or Role.objects.filter(role_name__icontains='Consultant').first()
+    admin_role70 = Role.objects.get(role_name='Admin')
+
+    disha_u = User.objects.create_user(username='test_disha_70', password='Pass70!', first_name='Disha')
+    UserProfile.objects.create(user=disha_u, prefix='Dr.', role=res_role, user_level='RESIDENT', is_approved=True)
+    cons_u70 = User.objects.create_user(username='test_cons_70', password='Pass70!', first_name='Kiran')
+    UserProfile.objects.create(user=cons_u70, prefix='Dr.', role=cons_role70, user_level='CONSULTANT', is_approved=True)
+    pending_u70 = User.objects.create_user(username='test_pending_70', password='Pass70!', first_name='Asha', is_active=False)
+    UserProfile.objects.create(user=pending_u70, prefix='Dr.', role=res_role, user_level='RESIDENT', is_approved=False)
+
+    pt70_a = Patient.objects.create(mr_no=99990701, pt_name='TEST JR LOCK PT', age=45, sex='F', diagnosis='CA BREAST', primary_consultant=cons_1, created_by=admin_user)
+    pt70_b = Patient.objects.create(mr_no=99990702, pt_name='TEST CONS JR PT', age=50, sex='M', diagnosis='CA LARYNX', primary_consultant=cons_1, created_by=admin_user)
+
+    try:
+        # 1. SubAdmin CANNOT edit or create user profiles, CANNOT assign Admin role,
+        #    CAN approve pending users after confirming, and CANNOT re-edit approved users
+        c_sub70 = Client()
+        c_sub70.force_login(subadmin_user)
+
+        assert c_sub70.get(f'/users/{disha_u.id}/edit/').status_code == 302
+        c_sub70.post(f'/users/{disha_u.id}/edit/', {'prefix': 'Mr', 'first_name': 'Tampered', 'role_id': str(res_role.role_id)})
+        disha_u.refresh_from_db()
+        assert disha_u.first_name == 'Disha' and disha_u.profile.prefix == 'Dr.', "SubAdmin must NOT be able to edit user profiles"
+
+        # SubAdmin cannot assign Admin role during approval
+        c_sub70.post(f'/users/{pending_u70.id}/approve/', {'prefix': 'Dr.', 'first_name': 'Asha', 'role_id': str(admin_role70.role_id)})
+        pending_u70.refresh_from_db()
+        assert pending_u70.profile.is_approved is False, "SubAdmin must not be able to approve user as Admin"
+
+        # SubAdmin approves pending user after confirming Resident role
+        resp_sub_app70 = c_sub70.post(f'/users/{pending_u70.id}/approve/', {
+            'prefix': 'Dr.', 'first_name': 'Asha', 'role_id': str(res_role.role_id)
+        }, follow=True)
+        assert resp_sub_app70.status_code == 200
+        pending_u70.refresh_from_db()
+        assert pending_u70.is_active is True and pending_u70.profile.is_approved is True
+
+        # Once approved, SubAdmin cannot use /approve/ to edit an already-approved user
+        c_sub70.post(f'/users/{pending_u70.id}/approve/', {'prefix': 'Mr', 'first_name': 'Hacked', 'role_id': str(res_role.role_id)})
+        pending_u70.refresh_from_db()
+        assert pending_u70.first_name == 'Asha' and pending_u70.profile.prefix == 'Dr.'
+
+        # 2. Resident booking Teletherapy slot: JR is auto-filled as 'Dr. Disha', non-editable, NO (username) in brackets
+        c_res70 = Client()
+        c_res70.force_login(disha_u)
+        resp_res_sched_get = c_res70.get(f'/scheduler/patient/{pt70_a.id}/')
+        assert resp_res_sched_get.status_code == 200
+        res_sched_html = resp_res_sched_get.content.decode('utf-8')
+        assert 'Dr. Disha' in res_sched_html
+        assert '(test_disha_70)' not in res_sched_html, "Username must NOT appear in brackets"
+        assert 'readonly' in res_sched_html and 'name="jr_resident" value="Dr. Disha"' in res_sched_html
+
+        mach70 = Machine.objects.filter(treatment_mode='Teletherapy', is_active=True).first()
+        shift70 = Shift.objects.filter(is_active=True).first()
+        sim70 = date.today() - timedelta(days=1)
+        start70 = date.today() + timedelta(days=5)
+
+        # Even if Resident attempts to tamper with jr_resident POST value, server forces 'Dr. Disha'
+        c_res70.post(f'/scheduler/patient/{pt70_a.id}/', {
+            'age': '45', 'diagnosis': 'CA BREAST', 'site_of_treatment': 'Breast', 'phone_no': '9876543210',
+            'treatment_type': 'Teletherapy', 'date_of_sim': sim70.isoformat(),
+            'intent': str(TreatmentIntent.objects.first().id), 'dose_planned': '50', 'no_of_fractions': '25',
+            'technique': str(tech_imrt.id), 'special_technique': str(spec_none.id),
+            'simulated_for': str(SimulatedFor.objects.first().id),
+            'machine': str(mach70.id), 'shift': str(shift70.id),
+            'date_of_start': start70.isoformat(),
+            'jr_resident': 'Someone Else',
+            'form_action': 'draft',
+        })
+        s70_a = TreatmentSchedule.objects.filter(patient=pt70_a).first()
+        assert s70_a is not None and s70_a.jr_resident == 'Dr. Disha', f"Expected 'Dr. Disha', got {s70_a.jr_resident if s70_a else None}"
+
+        # 3. Consultant booking Teletherapy slot: sees JR dropdown with prefixed names (NO username in brackets) and can select JR or leave blank
+        c_cons70 = Client()
+        c_cons70.force_login(cons_u70)
+        resp_cons_sched_get = c_cons70.get(f'/scheduler/patient/{pt70_b.id}/')
+        cons_sched_html = resp_cons_sched_get.content.decode('utf-8')
+        assert '<select name="jr_resident"' in cons_sched_html
+        assert 'Dr. Disha' in cons_sched_html
+        assert '(test_disha_70)' not in cons_sched_html, "Dropdown must NOT show username in brackets"
+
+        # Consultant leaves JR blank
+        c_cons70.post(f'/scheduler/patient/{pt70_b.id}/', {
+            'age': '50', 'diagnosis': 'CA LARYNX', 'site_of_treatment': 'Head and neck', 'phone_no': '9876543211',
+            'treatment_type': 'Teletherapy', 'date_of_sim': sim70.isoformat(),
+            'intent': str(TreatmentIntent.objects.first().id), 'dose_planned': '60', 'no_of_fractions': '30',
+            'technique': str(tech_imrt.id), 'special_technique': str(spec_none.id),
+            'simulated_for': str(SimulatedFor.objects.first().id),
+            'machine': str(mach70.id), 'shift': str(shift70.id),
+            'date_of_start': start70.isoformat(),
+            'jr_resident': '',
+            'form_action': 'approve_schedule',
+        })
+        s70_b = TreatmentSchedule.objects.filter(patient=pt70_b).first()
+        assert s70_b is not None and (s70_b.jr_resident == '' or s70_b.jr_resident is None), "Consultant must be able to leave JR blank"
+
+        # 4. Emergency Request & Approval logged with date and time
+        c_res70.post(f'/scheduler/course/{s70_b.id}/emergency-slot/', {
+            'slot_category': 'Emergency',
+            'intended_start_date': (date.today() + timedelta(days=1)).isoformat(),
+            'emergency_reason': 'SVCO',
+            'machine_id': str(mach70.id),
+            'shift_id': str(shift70.id),
+        })
+        s70_b.refresh_from_db()
+        assert s70_b.emergency_requested_at is not None
+        req_log70 = AuditLog.objects.filter(mr_no=str(pt70_b.mr_no), action='EMERGENCY_SLOT_REQUESTED').latest('id')
+        assert 'Dr. Disha' in req_log70.details and ':' in req_log70.details
+
+        c_sub70.post(f'/reports/emergency-slots/{s70_b.id}/approve/', {})
+        s70_b.refresh_from_db()
+        assert s70_b.emergency_approved_at is not None
+        app_log70 = AuditLog.objects.filter(mr_no=str(pt70_b.mr_no), action='EMERGENCY_SLOT_APPROVED').latest('id')
+        assert 'Dr. Disha' in app_log70.details and ':' in app_log70.details
+        assert 'APPROVED by' in s70_b.notes and 'Requested by: Dr. Disha on' in s70_b.notes
+
+        print("✓ Test 70 Passed: SubAdmin user edit removal & approval confirmation, Resident JR auto-fill lock, prefixed names without (username), and Emergency request/approval timestamps verified.")
+    finally:
+        Patient.objects.filter(mr_no__in=[99990701, 99990702]).delete()
+        User.objects.filter(username__in=['test_disha_70', 'test_cons_70', 'test_pending_70']).delete()
 
     print("\n==================================================")
     print("ALL RADIOTHERAPY SCHEDULER TESTS PASSED (100% GREEN)!")

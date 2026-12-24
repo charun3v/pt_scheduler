@@ -420,21 +420,26 @@
                         <label for="jrResidentSelect" style="display: block; font-size: 11px; font-weight: 600; margin-bottom: 2px; color: #24292f;">
                             Junior Resident:
                         </label>
+                        {% if user_is_resident_only %}
+                        <input type="text" id="jrResidentSelect" value="{{ selected_jr_val }}" readonly
+                               class="form-control-compact"
+                               style="background: #f1f5f9; color: #0f172a; font-weight: 600; cursor: not-allowed;"
+                               title="Auto-populated from your logged-in Resident account (non-editable)">
+                        <input type="hidden" name="jr_resident" value="{{ selected_jr_val }}">
+                        {% else %}
                         <select name="jr_resident" id="jrResidentSelect" class="form-control-compact">
                             <option value="">-- None / Unassigned --</option>
-                            {% for jr in jr_users %}
-                                {% with jr_name=jr.get_full_name|default:jr.username %}
-                                <option value="{{ jr_name }}"
-                                    {% if schedule and schedule.jr_resident == jr_name %}selected
-                                    {% elif not schedule and default_jr_val == jr_name %}selected{% endif %}>
-                                    {{ jr_name }} ({{ jr.username }})
+                            {% for jr in jr_options %}
+                                <option value="{{ jr.prefixed_name }}"
+                                    {% if selected_jr_val == jr.prefixed_name %}selected{% endif %}>
+                                    {{ jr.prefixed_name }}
                                 </option>
-                                {% endwith %}
                             {% endfor %}
-                            {% if schedule and schedule.jr_resident and schedule.jr_resident not in jr_user_names %}
-                                <option value="{{ schedule.jr_resident }}" selected>{{ schedule.jr_resident }} (Legacy)</option>
+                            {% if selected_jr_val and selected_jr_val not in jr_user_names %}
+                                <option value="{{ selected_jr_val }}" selected>{{ selected_jr_val }}</option>
                             {% endif %}
                         </select>
+                        {% endif %}
                     </div>
 
                     {% if previous_schedules %}

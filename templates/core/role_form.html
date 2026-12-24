@@ -333,7 +333,7 @@
                         {% for u in assigned_users %}
                         <tr style="border-bottom: 1px solid #f1f5f9;">
                             <td style="padding: 6px 10px; font-weight: 600; color: #003366;">{{ u.username }}</td>
-                            <td style="padding: 6px 10px;">{{ u.get_full_name|default:"-" }}</td>
+                            <td style="padding: 6px 10px;">{{ u.profile.display_name|default:u.get_full_name|default:"-" }}</td>
                             <td style="padding: 6px 10px; color: #64748b;">{{ u.email|default:"-" }}</td>
                             <td style="padding: 6px 10px; text-align: center;">
                                 {% if u.is_active %}

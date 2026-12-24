@@ -32,17 +32,19 @@
                 </a>
                 {% endif %}
             {% endif %}
+            {% if is_admin %}
             <a href="{% url 'user_create' %}" class="action-ribbon-btn btn-highlight" style="padding: 4px 12px; font-size: 11px; font-weight: bold;">
                 ➕ Add New User
             </a>
+            {% endif %}
         </div>
     </div>
 
-    <!-- Pending Requests Banner (Admin Only) -->
-    {% if is_admin and pending_approvals_count > 0 %}
+    <!-- Pending Requests Banner (Admin & SubAdmin) -->
+    {% if can_approve and pending_approvals_count > 0 %}
     <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 4px; padding: 8px 12px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center;">
         <span style="font-size: 12px; color: #92400e; font-weight: 600;">
-            🔔 <strong>{{ pending_approvals_count }}</strong> pending user account registration{{ pending_approvals_count|pluralize }} awaiting Admin approval.
+            🔔 <strong>{{ pending_approvals_count }}</strong> pending user account registration{{ pending_approvals_count|pluralize }} awaiting approval.
         </span>
         <a href="{% url 'user_list' %}?status=pending" class="action-ribbon-btn" style="font-size: 11px; padding: 2px 8px; background: #d97706; color: #fff; border-color: #b45309; font-weight: bold;">
             Review Pending Requests →
@@ -119,10 +121,7 @@
                     {{ u.username }}
                 </td>
                 <td style="padding: 4px 8px; font-weight: 600; color: #222;">
-                    {% if u.profile.prefix %}
-                        <span style="color: #003366; font-weight: bold;">{{ u.profile.prefix }}</span>
-                    {% endif %}
-                    {{ u.first_name|default:'-' }}
+                    {{ u.profile.display_name|default:u.first_name|default:'-' }}
                 </td>
                 <td style="padding: 4px 8px;">
                     {% if u.profile.role.role_name == 'Admin' %}
@@ -156,7 +155,7 @@
                 </td>
                 <td style="padding: 4px 8px; text-align: center; white-space: nowrap;">
                     <div style="display: inline-flex; gap: 4px; align-items: center;">
-                        {% if is_admin and not u.profile.is_approved %}
+                        {% if can_approve and not u.profile.is_approved %}
                             <a href="{% url 'user_approve' u.id %}"
                                class="action-ribbon-btn"
                                style="padding: 2px 8px; font-size: 11px; font-weight: bold; background: #16a34a; color: #fff; border-color: #15803d;"
@@ -165,9 +164,13 @@
                             </a>
                         {% endif %}
 
+                        {% if is_admin %}
                         <a href="{% url 'user_edit' u.id %}" class="action-ribbon-btn" style="padding: 2px 8px; font-size: 11px;" title="Edit user details & credentials">
                             ✏️ Edit
                         </a>
+                        {% elif u.profile.is_approved %}
+                        <span style="font-size: 10.5px; color: #64748b; font-style: italic;">Approved (Admin edits only)</span>
+                        {% endif %}
 
                         {% if is_admin %}
                             {% if u.id != request.user.id %}

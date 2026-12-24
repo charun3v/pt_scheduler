@@ -576,7 +576,7 @@
                     <select id="consultant_id" class="access-select" style="width: 100%; padding: 6px 8px; font-size: 12px; border: 1px solid #fcd34d; border-radius: 4px; background: #fff;">
                         <option value="">-- Select Authorizing Consultant --</option>
                         {% for c in active_consultants %}
-                            <option value="{{ c.id }}">{{ c.get_full_name|default:c.username }} ({{ c.profile.role.role_name|default:"Consultant" }})</option>
+                            <option value="{{ c.id }}">{{ c.profile.display_name|default:c.get_full_name|default:c.username }}</option>
                         {% endfor %}
                     </select>
                 </div>

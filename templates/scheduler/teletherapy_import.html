@@ -186,7 +186,7 @@
                 {% for log in recent_imports %}
                 <div style="border-bottom: 1px solid #f1f5f9; padding: 8px 0;">
                     <div style="display: flex; justify-content: space-between; color: #64748b; font-size: 11px; margin-bottom: 2px;">
-                        <span>👤 <strong>{{ log.user.get_full_name|default:log.user.username }}</strong></span>
+                        <span>👤 <strong>{{ log.user.profile.display_name|default:log.user.username }}</strong></span>
                         <span>🕒 {{ log.log_datetime|date:"d-M-Y H:i" }}</span>
                     </div>
                     <div style="color: #334155; font-size: 12px;">{{ log.details }}</div>

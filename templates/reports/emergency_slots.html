@@ -225,6 +225,7 @@
                             <th class="col-letter">I</th>
                             <th class="col-letter">J</th>
                             <th class="col-letter">K</th>
+                            <th class="col-letter">L</th>
                         </tr>
                         <tr>
                             {% if is_approver %}
@@ -243,6 +244,7 @@
                             <th>Reason / Indication</th>
                             <th>Consultant</th>
                             <th>Requested By</th>
+                            <th>Requested Date &amp; Time</th>
                             <th style="text-align: center;">{% if is_approver %}Approval &amp; Save{% else %}Status{% endif %}</th>
                         </tr>
                     </thead>
@@ -323,8 +325,11 @@
                             <td style="max-width: 130px; overflow: hidden; text-overflow: ellipsis;">{{ req.patient.consultant_display }}</td>
                             <td style="color: #334155;">
                                 {% if req.emergency_requested_by %}
-                                    {{ req.emergency_requested_by.get_full_name|default:req.emergency_requested_by.username }}
+                                    {{ req.emergency_requested_by.profile.display_name|default:req.emergency_requested_by.username }}
                                 {% else %}-{% endif %}
+                            </td>
+                            <td style="color: #475569; font-size: 10.5px;">
+                                {{ req.emergency_requested_at|date:"d-M-Y H:i"|default:"-" }}
                             </td>
                             <td style="text-align: center;">
                                 {% if is_approver %}
@@ -352,7 +357,7 @@
                         </tr>
                         {% empty %}
                         <tr>
-                            <td colspan="{% if is_approver %}13{% else %}12{% endif %}" style="text-align: center; padding: 14px; color: #64748b;">
+                            <td colspan="{% if is_approver %}14{% else %}13{% endif %}" style="text-align: center; padding: 14px; color: #64748b;">
                                 No pending Emergency / Vacant slot requests awaiting approval.
                             </td>
                         </tr>
@@ -487,6 +492,7 @@
                         <th class="col-letter">H</th>
                         <th class="col-letter">I</th>
                         <th class="col-letter">J</th>
+                        <th class="col-letter">K</th>
                     </tr>
                     <tr style="background: #b91c1c; color: #ffffff; text-align: left; height: 28px; white-space: nowrap;">
                         <th style="padding: 4px 6px; text-align: center; width: 30px; background: #b91c1c; color: #fff;">#</th>
@@ -499,6 +505,7 @@
                         <th style="padding: 4px 6px; {% if is_approver %}background: #14532d; color: #dcfce7;{% else %}background: #b91c1c; color: #fff;{% endif %}">Shift</th>
                         <th style="padding: 4px 6px; background: #b91c1c; color: #fff;">Consultant</th>
                         <th style="padding: 4px 6px; background: #b91c1c; color: #fff;">Jr. Resident</th>
+                        <th style="padding: 4px 6px; background: #b91c1c; color: #fff;">Request / Approval Log</th>
                         <th style="padding: 4px 6px; text-align: center; background: #b91c1c; color: #fff;">Actions</th>
                     </tr>
                 </thead>
@@ -573,6 +580,16 @@
                         </td>
                         <td style="max-width: 135px; overflow: hidden; text-overflow: ellipsis;" class="col-consultant" title="{{ s.patient.consultant_display }}">{{ s.patient.consultant_display }}</td>
                         <td style="font-size: 11px; color: #4b5563; max-width: 105px; overflow: hidden; text-overflow: ellipsis;" class="col-jr" title="{{ s.jr_resident|default:'-' }}">{{ s.jr_resident|default:"-" }}</td>
+                        <td style="font-size: 10px; color: #334155;">
+                            {% if s.emergency_requested_by %}
+                                <span style="color: #92400e;">Req: {{ s.emergency_requested_by.profile.display_name|default:s.emergency_requested_by.username }}{% if s.emergency_requested_at %} • {{ s.emergency_requested_at|date:"d-M-Y H:i" }}{% endif %}</span>
+                            {% endif %}
+                            {% if s.emergency_approved_by %}
+                                {% if s.emergency_requested_by %} | {% endif %}
+                                <span style="color: #065f46; font-weight: 600;">App: {{ s.emergency_approved_by.profile.display_name|default:s.emergency_approved_by.username }}{% if s.emergency_approved_at %} • {{ s.emergency_approved_at|date:"d-M-Y H:i" }}{% endif %}</span>
+                            {% endif %}
+                            {% if not s.emergency_requested_by and not s.emergency_approved_by %}-{% endif %}
+                        </td>
                         <td style="text-align: center; white-space: nowrap;">
                             {% if is_approver %}
                             <div style="display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;">
@@ -601,7 +618,7 @@
                     </tr>
                     {% empty %}
                     <tr id="noRowsFound">
-                        <td colspan="11" style="text-align: center; padding: 30px; color: #666;">
+                        <td colspan="12" style="text-align: center; padding: 30px; color: #666;">
                             No patients currently assigned to Emergency or Vacant slot filling within the selected filter range.
                         </td>
                     </tr>

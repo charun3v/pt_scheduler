@@ -45,6 +45,31 @@ PREFIX_CHOICES = [
 ]
 
 
+def format_user_display_name(user) -> str:
+    """
+    Formats a User's display name with their registered prefix (e.g. 'Dr. Disha'),
+    avoiding duplicate prefixes and never appending username in brackets.
+    """
+    if not user:
+        return ''
+    profile = getattr(user, 'profile', None)
+    prefix_str = (profile.prefix or '').strip() if profile else ''
+    full_name = (user.get_full_name() or user.first_name or '').strip()
+    if not full_name:
+        return f"{prefix_str} {user.username}".strip() if prefix_str else user.username
+    if prefix_str:
+        p_clean = prefix_str.rstrip('.').lower()
+        f_lower = full_name.lower()
+        if (
+            f_lower.startswith(prefix_str.lower() + ' ')
+            or f_lower.startswith(p_clean + '. ')
+            or f_lower.startswith(p_clean + ' ')
+        ):
+            return full_name
+        return f"{prefix_str} {full_name}".strip()
+    return full_name
+
+
 class UserProfile(models.Model):
     """Extends Django auth.User with role and security tracking."""
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile')
@@ -65,15 +90,11 @@ class UserProfile(models.Model):
     hidden_at = models.DateTimeField(null=True, blank=True, verbose_name="Hidden At")
 
     def __str__(self):
-        prefix_str = f"{self.prefix} " if self.prefix else ""
-        return f"{prefix_str}{self.user.username} ({self.role.role_name if self.role else 'No Role'})"
+        return f"{self.display_name} ({self.role.role_name if self.role else 'No Role'})"
 
     @property
     def display_name(self):
-        prefix_str = f"{self.prefix} " if self.prefix else ""
-        if self.user.first_name:
-            return f"{prefix_str}{self.user.first_name}".strip()
-        return f"{prefix_str}{self.user.username}".strip()
+        return format_user_display_name(self.user)
 
 
 class Consultant(models.Model):

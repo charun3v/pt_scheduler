@@ -1,3 +1,4 @@
+from .models import format_user_display_name
 from .permissions import (
     is_admin_or_subadmin,
     is_admin_only,
@@ -5,6 +6,7 @@ from .permissions import (
     can_edit_locked_identity,
     can_manage_mappings,
     can_manage_users,
+    can_approve_users,
     can_manage_roles,
     can_manage_lookups,
     can_delete_patient,
@@ -55,6 +57,8 @@ def role_permissions(request):
         'CAN_EDIT_LOCKED_IDENTITY': can_edit_locked_identity(request.user),
         'CAN_MANAGE_MAPPINGS': can_manage_mappings(request.user),
         'CAN_MANAGE_USERS': can_manage_users(request.user),
+        'CAN_APPROVE_USERS': can_approve_users(request.user),
+        'CURRENT_USER_DISPLAY_NAME': format_user_display_name(request.user),
         'CAN_MANAGE_ROLES': can_manage_roles(request.user),
         'CAN_MANAGE_LOOKUPS': can_manage_lookups(request.user),
         'CAN_DELETE_PATIENT': can_delete_patient(request.user),

@@ -25,7 +25,7 @@ from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 import calendar
 from apps.patients.models import Patient, DEFAULT_SITES
-from apps.core.models import AuditLog, PrintTemplateConfig, Designation, Consultant
+from apps.core.models import AuditLog, PrintTemplateConfig, Designation, Consultant, format_user_display_name
 from apps.core.permissions import (
     is_admin_or_subadmin, can_manage_mappings, can_remove_from_schedule,
     can_schedule_patient, can_view_pending_patients, is_consultant_or_admin, is_resident,
@@ -67,12 +67,13 @@ def schedule_patient_view(request, patient_id):
         Q(profile__role__role_name__icontains='Resident') | 
         Q(profile__role__role_description__icontains='Resident'),
         is_active=True
-    ).order_by('first_name', 'username')
+    ).select_related('profile').order_by('first_name', 'username')
 
-    # Determine default Junior Resident (current logged in user if JR, else blank)
-    current_profile = getattr(request.user, 'profile', None)
-    user_is_jr = bool(current_profile and current_profile.role and 'resident' in current_profile.role.role_name.lower())
-    default_jr_val = (request.user.get_full_name() or request.user.username) if user_is_jr else ''
+    # Determine Junior Resident auto-population & lock:
+    # Residents get their own prefixed name auto-filled & non-editable;
+    # Consultants / Admin / SubAdmin can choose from dropdown or leave blank.
+    user_is_resident_only = is_resident(request.user) and not is_admin_or_subadmin(request.user)
+    default_jr_val = format_user_display_name(request.user) if user_is_resident_only else ''
 
     today = timezone.localdate()
 
@@ -233,7 +234,7 @@ def schedule_patient_view(request, patient_id):
         fractions_raw = request.POST.get('no_of_fractions', '').strip()
         tech_id = request.POST.get('technique')
         spec_tech_id = request.POST.get('special_technique')
-        jr_resident = request.POST.get('jr_resident', '').strip()
+        jr_resident = format_user_display_name(request.user) if user_is_resident_only else request.POST.get('jr_resident', '').strip()
         sim_for_id = request.POST.get('simulated_for')
         machine_id = request.POST.get('machine')
         shift_id = request.POST.get('shift')
@@ -416,7 +417,21 @@ def schedule_patient_view(request, patient_id):
     default_special_technique = special_techniques.filter(name__iexact='None').first() or special_techniques.first()
     default_intent = treatment_intents.filter(name__iexact='Radical').first() or treatment_intents.first()
 
-    jr_user_names = [u.get_full_name() or u.username for u in jr_users]
+    jr_options = []
+    jr_user_names = set()
+    for u in jr_users:
+        prefixed = format_user_display_name(u)
+        aliases = {n for n in [(u.get_full_name() or '').strip(), (u.first_name or '').strip(), u.username, prefixed] if n}
+        jr_options.append({'prefixed_name': prefixed, 'aliases': aliases})
+        jr_user_names.update(aliases)
+
+    selected_jr_val = ''
+    if user_is_resident_only:
+        selected_jr_val = default_jr_val
+    elif existing_schedule and existing_schedule.jr_resident:
+        raw_jr = existing_schedule.jr_resident.strip()
+        matched_opt = next((opt for opt in jr_options if raw_jr in opt['aliases']), None)
+        selected_jr_val = matched_opt['prefixed_name'] if matched_opt else raw_jr
 
     holiday_map = {h.date.isoformat(): (h.comment or 'Hospital Holiday') for h in Holiday.objects.all()}
 
@@ -435,8 +450,11 @@ def schedule_patient_view(request, patient_id):
         'simulated_for_list': simulated_for_list,
         'treatment_sites': treatment_sites,
         'jr_users': jr_users,
+        'jr_options': jr_options,
         'jr_user_names': jr_user_names,
         'default_jr_val': default_jr_val,
+        'selected_jr_val': selected_jr_val,
+        'user_is_resident_only': user_is_resident_only,
         'is_new_course': is_new_course,
         'holiday_map': holiday_map,
         'holiday_map_json': json.dumps(holiday_map),
@@ -1151,6 +1169,8 @@ def emergency_slot_view(request, schedule_id):
         Q(profile__role__role_description__icontains='Resident'),
         is_active=True
     ).select_related('profile').order_by('first_name', 'username')
+    user_is_resident_only = is_resident(request.user) and not is_approver
+    default_jr_val = format_user_display_name(request.user) if user_is_resident_only else ''
 
     db_reasons = list(EmergencyReason.objects.filter(is_active=True).order_by('display_order').values_list('name', flat=True))
     emergency_reasons = db_reasons if db_reasons else [
@@ -1177,7 +1197,7 @@ def emergency_slot_view(request, schedule_id):
             emergency_reason = custom_reason
         machine_id_val = request.POST.get('machine_id', '').strip()
         shift_id_val = request.POST.get('shift_id', '').strip()
-        jr_resident_val = request.POST.get('jr_resident', '').strip()
+        jr_resident_val = format_user_display_name(request.user) if user_is_resident_only else request.POST.get('jr_resident', '').strip()
         notes = request.POST.get('notes', '').strip()
 
         def parse_d(val):
@@ -1227,7 +1247,8 @@ def emergency_slot_view(request, schedule_id):
             except (ValueError, TypeError):
                 resolved_shift = None
 
-        stamp = timezone.now().strftime("%d-%b-%Y %H:%M")
+        stamp = timezone.localtime().strftime("%d-%b-%Y %H:%M:%S")
+        actor_name = format_user_display_name(request.user)
 
         if not is_approver:
             # Consultants and Residents can ONLY apply/submit a request (cannot approve or shift out of main list)
@@ -1251,7 +1272,7 @@ def emergency_slot_view(request, schedule_id):
                 user=request.user,
                 action="EMERGENCY_SLOT_REQUESTED",
                 mr_no=str(patient.mr_no),
-                details=f"Emergency/Vacant slot requested by {request.user.username} for {patient.pt_name} (MR: {patient.mr_no}): Category={slot_category}, Machine={sched.emergency_requested_machine.name if sched.emergency_requested_machine else 'Unassigned'}, Intended Start={intended_date}, Reason={sched.emergency_requested_reason or 'None'}. Pending Admin/SubAdmin approval.",
+                details=f"[{stamp}] Emergency/Vacant slot requested by {actor_name} for {patient.pt_name} (MR: {patient.mr_no}): Category={slot_category}, Machine={sched.emergency_requested_machine.name if sched.emergency_requested_machine else 'Unassigned'}, Intended Start={intended_date}, Reason={sched.emergency_requested_reason or 'None'}. Pending Admin/SubAdmin approval.",
                 ip_address=request.META.get('REMOTE_ADDR')
             )
 
@@ -1311,7 +1332,7 @@ def emergency_slot_view(request, schedule_id):
             user=request.user,
             action=action_type,
             mr_no=str(patient.mr_no),
-            details=f"Patient {patient.pt_name} (MR: {patient.mr_no}) {slot_category} slot (Machine: {sched.machine.name if sched.machine else 'None'}, Intended Start: {intended_date}, Reason: {emergency_reason or 'None'}).",
+            details=f"[{stamp}] {actor_name} - {patient.pt_name} (MR: {patient.mr_no}) {slot_category} slot (Machine: {sched.machine.name if sched.machine else 'None'}, Intended Start: {intended_date}, Reason: {emergency_reason or 'None'}).",
             ip_address=request.META.get('REMOTE_ADDR')
         )
 
@@ -1348,7 +1369,20 @@ def emergency_slot_view(request, schedule_id):
     else:
         default_intended_date = today
 
-    jr_user_names = [u.get_full_name().strip() or u.username for u in jr_users]
+    jr_options = []
+    jr_user_names = set()
+    for u in jr_users:
+        prefixed = format_user_display_name(u)
+        aliases = {n for n in [(u.get_full_name() or '').strip(), (u.first_name or '').strip(), u.username, prefixed] if n}
+        jr_options.append({'prefixed_name': prefixed, 'aliases': aliases})
+        jr_user_names.update(aliases)
+
+    if user_is_resident_only:
+        form_jr_resident = default_jr_val
+    elif form_jr_resident:
+        matched_opt = next((opt for opt in jr_options if form_jr_resident.strip() in opt['aliases']), None)
+        if matched_opt:
+            form_jr_resident = matched_opt['prefixed_name']
 
     context = {
         'sched': sched,
@@ -1356,7 +1390,10 @@ def emergency_slot_view(request, schedule_id):
         'all_machines': all_machines,
         'all_shifts': all_shifts,
         'jr_users': jr_users,
+        'jr_options': jr_options,
         'jr_user_names': jr_user_names,
+        'user_is_resident_only': user_is_resident_only,
+        'default_jr_val': default_jr_val,
         'emergency_reasons': emergency_reasons,
         'today': today,
         'today_date': today_date,
@@ -1914,7 +1951,7 @@ def brachy_schedule_patient_view(request, patient_id):
         recalculate_patient_brachy_fractions(patient)
 
         # Audit logging
-        auth_note = f" (Authorized by Consultant {authorized_by.get_full_name() or authorized_by.username})" if is_consultant_authorized and authorized_by else ""
+        auth_note = f" (Authorized by Consultant {format_user_display_name(authorized_by)})" if is_consultant_authorized and authorized_by else ""
         AuditLog.objects.create(
             user=request.user,
             action="BRACHY_APPOINTMENT_SCHEDULE",
@@ -1986,7 +2023,7 @@ def brachy_schedule_patient_view(request, patient_id):
         'user_is_consultant': user_is_consultant,
         'user_is_resident': user_is_res,
         'active_consultants': active_consultants,
-        'current_user_name': request.user.get_full_name() or request.user.username,
+        'current_user_name': format_user_display_name(request.user),
         'today': today,
     }
     return render(request, 'scheduler/brachy_schedule_patient.html', context)

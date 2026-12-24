@@ -482,8 +482,8 @@
                                         {% if s.treatment_type != 'Brachytherapy' %}
                                             {% if not s.is_emergency_slot %}
                                                 {% if s.emergency_request_status == 'Pending' %}
-                                                    <span class="badge-status" style="background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; padding: 2px 6px; font-size: 10px; font-weight: 700; border-radius: 3px;" title="Requested on {{ s.emergency_requested_at|date:'d-M-Y H:i' }} by {{ s.emergency_requested_by.username|default:'User' }} for {{ s.emergency_requested_date|date:'d-M-Y'|default:'TBD' }}">
-                                                        ⏳ Emergency Request Pending
+                                                    <span class="badge-status" style="background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; padding: 2px 6px; font-size: 10px; font-weight: 700; border-radius: 3px;" title="Requested on {{ s.emergency_requested_at|date:'d-M-Y H:i' }} by {{ s.emergency_requested_by.profile.display_name|default:s.emergency_requested_by.username|default:'User' }} for {{ s.emergency_requested_date|date:'d-M-Y'|default:'TBD' }}">
+                                                        ⏳ Emergency Request Pending ({{ s.emergency_requested_by.profile.display_name|default:s.emergency_requested_by.username }} • {{ s.emergency_requested_at|date:'d-M-Y H:i' }})
                                                     </span>
                                                     {% if IS_ADMIN_OR_SUBADMIN %}
                                                     <a href="{% url 'emergency_slots_report' %}" class="action-ribbon-btn" style="padding: 2px 6px; font-size: 10px; color: #047857; border-color: #10b981; background: #ecfdf5; font-weight: 700;" title="Review and approve/reject in Emergency Slots Excel Queue">
@@ -512,6 +512,12 @@
                                                 </span>
                                                 {% endif %}
                                             {% else %}
+                                                {% if s.emergency_requested_at or s.emergency_approved_at %}
+                                                <span style="font-size: 10px; color: #475569;">
+                                                    {% if s.emergency_requested_by %}Req: {{ s.emergency_requested_by.profile.display_name|default:s.emergency_requested_by.username }} ({{ s.emergency_requested_at|date:'d-M-Y H:i' }}){% endif %}
+                                                    {% if s.emergency_approved_by %}{% if s.emergency_requested_by %} | {% endif %}App: {{ s.emergency_approved_by.profile.display_name|default:s.emergency_approved_by.username }} ({{ s.emergency_approved_at|date:'d-M-Y H:i' }}){% endif %}
+                                                </span>
+                                                {% endif %}
                                                 {% if IS_ADMIN_OR_SUBADMIN %}
                                                 <a href="{% url 'emergency_slot_view' s.id %}" class="action-ribbon-btn" style="padding: 2px 6px; font-size: 10px; color: #b91c1c; border-color: #f87171; background: #fff5f5; font-weight: 600;" title="Edit Emergency / Vacant Slot details">
                                                     ✏️ Edit Slot
@@ -608,7 +614,7 @@
                     {% for log in audit_logs %}
                     <tr>
                         <td style="white-space: nowrap;">{{ log.log_datetime|date:"d-M-Y H:i:s" }}</td>
-                        <td style="font-weight: 600; color: #24292f;">{% if log.user %}{{ log.user.username }}{% else %}System{% endif %}</td>
+                        <td style="font-weight: 600; color: #24292f;">{% if log.user %}{{ log.user.profile.display_name|default:log.user.username }}{% else %}System{% endif %}</td>
                         <td>
                             <span style="display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 10px; font-weight: 600;
                                 {% if 'APPROVED' in log.action or 'REGISTER' in log.action %}background: #dafbe1; color: #1a7f37;

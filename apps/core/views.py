@@ -10,11 +10,12 @@ from datetime import date, timedelta
 from django.db.models import Count, Q, Max
 from django.core.paginator import Paginator
 
-from .models import Role, UserProfile, Consultant, AuditLog, FieldValidationConfig, LookupDefault
+from .models import Role, UserProfile, Consultant, AuditLog, FieldValidationConfig, LookupDefault, format_user_display_name
 from .permissions import (
     is_admin_or_subadmin,
     is_admin_only,
     can_manage_users,
+    can_approve_users,
     can_manage_roles,
     can_manage_lookups,
     can_manage_validation_rules,
@@ -66,7 +67,7 @@ def login_view(request):
                 ip_address=request.META.get('REMOTE_ADDR')
             )
 
-            messages.success(request, f"Welcome back, {user.first_name or user.username} ({profile_role})!")
+            messages.success(request, f"Welcome back, {format_user_display_name(user)} ({profile_role})!")
             return redirect('dashboard')
         else:
             # Check if this user exists with valid password but is pending approval or inactive
@@ -303,19 +304,20 @@ def dashboard_view(request):
             p.dashboard_machine = ''
             p.is_scheduled_active = False
 
-    # Pending User Account Approvals for Admin (strictly Admin only, not SubAdmin)
+    # Pending User Account Approvals for Admin & SubAdmin
     pending_accounts = []
     hidden_accounts_count = 0
     active_pending_count = 0
     total_pending_count = 0
+    user_can_approve = can_approve_users(request.user)
 
-    if user_is_admin:
+    if user_can_approve:
         pending_base = UserProfile.objects.select_related('user', 'role').filter(is_approved=False)
         total_pending_count = pending_base.count()
-        hidden_accounts_count = pending_base.filter(is_hidden_from_dashboard=True).count()
+        hidden_accounts_count = pending_base.filter(is_hidden_from_dashboard=True).count() if user_is_admin else 0
         active_pending_count = pending_base.filter(is_hidden_from_dashboard=False).count()
 
-        if show_hidden_accounts:
+        if show_hidden_accounts and user_is_admin:
             pending_accounts = pending_base.filter(is_hidden_from_dashboard=True).order_by('-user__date_joined')
         else:
             pending_accounts = pending_base.filter(is_hidden_from_dashboard=False).order_by('-user__date_joined')
@@ -330,6 +332,13 @@ def dashboard_view(request):
         )
         pending_stats_approval_count = MachineDailyStats.objects.filter(status='Pending').count()
 
+    if user_is_admin:
+        approval_roles = Role.objects.filter(is_active=True).order_by('display_order')
+    elif user_can_approve:
+        approval_roles = Role.objects.filter(is_active=True).exclude(role_name__iexact='Admin').order_by('display_order')
+    else:
+        approval_roles = []
+
     context = {
         'page_obj': page_obj,
         'query': query,
@@ -341,7 +350,7 @@ def dashboard_view(request):
         'hidden_accounts_count': hidden_accounts_count,
         'active_pending_count': active_pending_count,
         'total_pending_count': total_pending_count,
-        'all_active_roles': Role.objects.filter(is_active=True).order_by('display_order') if user_is_admin else [],
+        'all_active_roles': approval_roles,
         'prefixes': ['Dr.', 'Mr', 'Mrs', 'Miss'],
         'recent_machine_stats': recent_machine_stats,
         'pending_stats_approval_count': pending_stats_approval_count,
@@ -351,7 +360,7 @@ def dashboard_view(request):
 
 @login_required
 def user_list_view(request):
-    if not can_manage_users(request.user):
+    if not (can_manage_users(request.user) or can_approve_users(request.user)):
         messages.error(request, "Access restricted to Administrators.")
         return redirect('dashboard')
 
@@ -381,14 +390,14 @@ def user_list_view(request):
     elif status_filter == 'hidden':
         users_qs = users_qs.filter(profile__is_hidden_from_dashboard=True)
 
-    if show_hidden_accounts:
+    is_admin = is_admin_only(request.user)
+    if show_hidden_accounts and is_admin:
         users_qs = users_qs.filter(profile__is_hidden_from_dashboard=True)
 
     roles = Role.objects.filter(is_active=True).order_by('display_order')
-    is_admin = is_admin_only(request.user)
 
     pending_approvals_count = UserProfile.objects.filter(is_approved=False).count()
-    hidden_users_count = UserProfile.objects.filter(is_hidden_from_dashboard=True).count()
+    hidden_users_count = UserProfile.objects.filter(is_hidden_from_dashboard=True).count() if is_admin else 0
 
     context = {
         'users': users_qs,
@@ -397,7 +406,8 @@ def user_list_view(request):
         'selected_role_id': int(role_id) if role_id.isdigit() else None,
         'status_filter': status_filter,
         'is_admin': is_admin,
-        'show_hidden_accounts': show_hidden_accounts,
+        'can_approve': can_approve_users(request.user),
+        'show_hidden_accounts': show_hidden_accounts if is_admin else False,
         'hidden_users_count': hidden_users_count,
         'pending_approvals_count': pending_approvals_count,
         'total_count': users_qs.count(),
@@ -408,16 +418,26 @@ def user_list_view(request):
 @login_required
 def user_approve_view(request, user_id):
     """
-    Approve pending user account registration. Strictly Admin only (not SubAdmin).
+    Approve pending user account registration. Available to Admin and SubAdmin.
     Shows submitted profile details before approval to verify role and prevent unauthorized admin rights.
+    SubAdmin cannot edit already-approved user profiles or assign the Admin role.
     """
-    if not is_admin_only(request.user):
-        messages.error(request, "Access denied. Only Administrators can approve user accounts.")
+    if not can_approve_users(request.user):
+        messages.error(request, "Access denied. Only Admin and SubAdmin can approve user accounts.")
         return redirect('dashboard')
 
     target_user = get_object_or_404(User, id=user_id)
     profile, _ = UserProfile.objects.get_or_create(user=target_user)
-    roles = Role.objects.filter(is_active=True).order_by('display_order')
+    user_is_admin = is_admin_only(request.user)
+
+    if profile.is_approved and not user_is_admin:
+        messages.error(request, "This user account is already approved. Only Administrators can edit existing user profiles.")
+        return redirect('user_list')
+
+    roles_qs = Role.objects.filter(is_active=True)
+    if not user_is_admin:
+        roles_qs = roles_qs.exclude(role_name__iexact='Admin')
+    roles = roles_qs.order_by('display_order')
     prefixes = ['Dr.', 'Mr', 'Mrs', 'Miss']
 
     if request.method == 'POST':
@@ -432,6 +452,10 @@ def user_approve_view(request, user_id):
         if not role_obj:
             role_obj = profile.role
 
+        if not user_is_admin and role_obj and role_obj.role_name.strip().lower() == 'admin':
+            messages.error(request, "SubAdmin cannot assign the Administrator role.")
+            return redirect('dashboard')
+
         target_user.is_staff = bool(role_obj and role_obj.role_name.lower() in ('admin', 'subadmin'))
         target_user.is_active = True
         target_user.save()
@@ -445,14 +469,15 @@ def user_approve_view(request, user_id):
         profile.approved_at = timezone.now()
         profile.save()
 
+        approver_label = format_user_display_name(request.user)
         AuditLog.objects.create(
             user=request.user,
             action="USER_APPROVED",
-            details=f"Admin {request.user.username} approved user {target_user.username} ({profile.display_name}) with assigned role: {role_obj.role_name if role_obj else 'None'} (Requested: {orig_role}).",
+            details=f"{approver_label} approved user {profile.display_name} ({target_user.username}) with assigned role: {role_obj.role_name if role_obj else 'None'} (Requested: {orig_role}).",
             ip_address=request.META.get('REMOTE_ADDR')
         )
 
-        messages.success(request, f"User account '{profile.display_name}' ({target_user.username}) approved and activated with role '{role_obj.role_name if role_obj else 'None'}'.")
+        messages.success(request, f"User account '{profile.display_name}' approved and activated with role '{role_obj.role_name if role_obj else 'None'}'.")
         next_url = request.GET.get('next') or request.POST.get('next') or request.META.get('HTTP_REFERER')
         if next_url and ('/dashboard' in next_url or '/users' in next_url):
             return redirect(next_url)
@@ -460,19 +485,23 @@ def user_approve_view(request, user_id):
 
     # If GET with direct=1 (e.g. programmatic / backward compatibility):
     if request.GET.get('direct') == '1':
+        if not user_is_admin and profile.role and profile.role.role_name.strip().lower() == 'admin':
+            messages.error(request, "SubAdmin cannot approve an Administrator role request directly.")
+            return redirect('dashboard')
         target_user.is_active = True
         target_user.save()
         profile.is_approved = True
         profile.approved_by = request.user
         profile.approved_at = timezone.now()
         profile.save()
+        approver_label = format_user_display_name(request.user)
         AuditLog.objects.create(
             user=request.user,
             action="USER_APPROVED",
-            details=f"Admin {request.user.username} approved and activated user account {target_user.username} ({profile.display_name}).",
+            details=f"{approver_label} approved and activated user account {profile.display_name} ({target_user.username}).",
             ip_address=request.META.get('REMOTE_ADDR')
         )
-        messages.success(request, f"User account '{profile.display_name}' ({target_user.username}) approved and activated successfully.")
+        messages.success(request, f"User account '{profile.display_name}' approved and activated successfully.")
         next_url = request.GET.get('next') or request.META.get('HTTP_REFERER')
         if next_url and ('/dashboard' in next_url or '/users' in next_url):
             return redirect(next_url)
@@ -509,12 +538,12 @@ def user_toggle_hide_dashboard_view(request, user_id):
         profile.hidden_by = request.user
         profile.hidden_at = timezone.now()
         status_action = "USER_DASHBOARD_HIDDEN"
-        msg = f"User '{profile.display_name}' ({target_user.username}) has been hidden from dashboard."
+        msg = f"User '{profile.display_name}' has been hidden from dashboard."
     else:
         profile.hidden_by = None
         profile.hidden_at = None
         status_action = "USER_DASHBOARD_UNHIDDEN"
-        msg = f"User '{profile.display_name}' ({target_user.username}) is now visible on dashboard."
+        msg = f"User '{profile.display_name}' is now visible on dashboard."
     profile.save()
 
     AuditLog.objects.create(
@@ -661,7 +690,7 @@ def user_create_view(request):
             ip_address=request.META.get('REMOTE_ADDR')
         )
 
-        messages.success(request, f"User '{prefix} {fname or uname}' created successfully with role '{role_obj.role_name if role_obj else 'None'}'.")
+        messages.success(request, f"User '{format_user_display_name(user)}' created successfully with role '{role_obj.role_name if role_obj else 'None'}'.")
         return redirect('user_list')
 
     return render(request, 'core/user_form.html', {'roles': roles, 'prefixes': prefixes})
@@ -710,7 +739,7 @@ def user_edit_view(request, user_id):
             ip_address=request.META.get('REMOTE_ADDR')
         )
 
-        messages.success(request, f"User '{target_user.username}' updated successfully.")
+        messages.success(request, f"User '{format_user_display_name(target_user)}' updated successfully.")
         return redirect('user_list')
 
     return render(request, 'core/user_form.html', {

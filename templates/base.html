@@ -42,7 +42,7 @@
         </div>
         <div class="app-user">
             {% if user.is_authenticated %}
-                <span>👤 <strong>{{ user.first_name|default:user.username }}</strong>
+                <span>👤 <strong>{{ CURRENT_USER_DISPLAY_NAME|default:user.username }}</strong>
                     {% if CURRENT_ROLE %}
                         {% if CURRENT_ROLE.role_name == 'Admin' %}
                             <span class="badge-admin">Admin</span>
@@ -112,8 +112,8 @@
             <a href="{% url 'holiday_manager' %}" class="action-ribbon-btn" style="color: #003366; font-weight: bold;" title="Configure Hospital Holidays (Excludes from Auto-Scheduling)">📅 Holidays</a>
             {% endif %}
 
-            {% if CAN_MANAGE_USERS %}
-            <a href="{% url 'user_list' %}" class="action-ribbon-btn" style="color: #003366; font-weight: bold;">👥 Users</a>
+            {% if CAN_MANAGE_USERS or CAN_APPROVE_USERS %}
+            <a href="{% url 'user_list' %}{% if not CAN_MANAGE_USERS %}?status=pending{% endif %}" class="action-ribbon-btn" style="color: #003366; font-weight: bold;">{% if CAN_MANAGE_USERS %}👥 Users{% else %}👥 Approve Users{% endif %}</a>
             {% endif %}
 
             {% if CAN_MANAGE_ROLES %}

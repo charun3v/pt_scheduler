@@ -59,12 +59,13 @@ def can_manage_mappings(user) -> bool:
 
 
 def can_manage_users(user) -> bool:
-    if is_admin_or_subadmin(user):
-        return True
-    profile = getattr(user, 'profile', None)
-    if profile and profile.role and profile.role.is_active:
-        return bool(profile.role.cap_manage_users)
-    return False
+    """Only Admin (not SubAdmin) can create, edit, deactivate, or delete user profiles."""
+    return is_admin_only(user)
+
+
+def can_approve_users(user) -> bool:
+    """Admin and SubAdmin can review and approve pending user registrations after confirming."""
+    return is_admin_or_subadmin(user)
 
 
 def can_manage_roles(user) -> bool:
