@@ -6,6 +6,7 @@ from . import backup_views
 urlpatterns = [
     path('login/', views.login_view, name='login'),
     path('logout/', views.logout_view, name='logout'),
+    path('session/keep-alive/', views.session_keep_alive_view, name='session_keep_alive'),
     path('register-account/', views.register_account_view, name='register_account'),
     path('', views.dashboard_view, name='dashboard'),
     path('dashboard/', views.dashboard_view, name='dashboard_alias'),

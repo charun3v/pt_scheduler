@@ -161,6 +161,122 @@
     {% include "scheduler/data_transfer_modal.html" %}
     {% include "scheduler/teletherapy_import_modal.html" %}
     {% include "scheduler/teletherapy_export_modal.html" %}
+
+    {% if user.is_authenticated %}
+    <div id="inactivityWarningBanner" style="display: none; position: fixed; bottom: 18px; right: 18px; z-index: 99999; background: #fffbeb; color: #92400e; border: 2px solid #f59e0b; border-radius: 6px; padding: 12px 16px; box-shadow: 0 6px 20px rgba(0,0,0,0.18); max-width: 380px; font-size: 13px;">
+        <div style="font-weight: bold; margin-bottom: 4px;">⏳ Session Expiring Soon</div>
+        <div>You will be automatically logged out in <strong id="inactivitySecondsLeft">30</strong>s due to inactivity.</div>
+        <button type="button" id="btnStayLoggedIn" style="margin-top: 8px; padding: 4px 12px; background: #003366; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-weight: bold; font-size: 12px;">Stay Logged In</button>
+    </div>
+    <script>
+    (function() {
+        var TIMEOUT_MS = ({{ INACTIVITY_TIMEOUT_SECONDS|default:300 }}) * 1000;
+        var WARNING_MS = 30 * 1000;
+        var KEEPALIVE_INTERVAL_MS = 60 * 1000;
+        var STORAGE_ACTIVITY_KEY = 'pt_scheduler_last_activity';
+        var STORAGE_LOGOUT_KEY = 'pt_scheduler_force_logout';
+        var LOGOUT_URL = "{% url 'logout' %}?reason=inactivity";
+        var KEEPALIVE_URL = "{% url 'session_keep_alive' %}";
+
+        var pageLoadAt = Date.now();
+        var lastActivityAt = pageLoadAt;
+        var lastKeepAliveAt = pageLoadAt;
+        var isLoggingOut = false;
+
+        try {
+            localStorage.setItem(STORAGE_ACTIVITY_KEY, String(lastActivityAt));
+        } catch (e) {}
+
+        var banner = document.getElementById('inactivityWarningBanner');
+        var secSpan = document.getElementById('inactivitySecondsLeft');
+        var stayBtn = document.getElementById('btnStayLoggedIn');
+
+        function triggerAutoLogout(broadcast) {
+            if (isLoggingOut) return;
+            isLoggingOut = true;
+            if (broadcast) {
+                try {
+                    localStorage.setItem(STORAGE_LOGOUT_KEY, String(Date.now()));
+                } catch (e) {}
+            }
+            window.location.href = LOGOUT_URL;
+        }
+
+        function sendKeepAlive() {
+            var now = Date.now();
+            if (now - lastKeepAliveAt < KEEPALIVE_INTERVAL_MS || isLoggingOut) return;
+            lastKeepAliveAt = now;
+            fetch(KEEPALIVE_URL, {
+                method: 'GET',
+                credentials: 'same-origin',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            }).then(function(res) {
+                if (res.status === 401) {
+                    triggerAutoLogout(true);
+                }
+            }).catch(function() {});
+        }
+
+        function recordActivity() {
+            if (isLoggingOut) return;
+            var now = Date.now();
+            if (now - lastActivityAt < 1000) return;
+            lastActivityAt = now;
+            if (banner) banner.style.display = 'none';
+            try {
+                localStorage.setItem(STORAGE_ACTIVITY_KEY, String(now));
+            } catch (e) {}
+            if (now - lastKeepAliveAt >= KEEPALIVE_INTERVAL_MS) {
+                sendKeepAlive();
+            }
+        }
+
+        ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click'].forEach(function(evt) {
+            document.addEventListener(evt, recordActivity, { passive: true });
+        });
+
+        if (stayBtn) {
+            stayBtn.addEventListener('click', function() {
+                lastKeepAliveAt = 0;
+                lastActivityAt = 0;
+                recordActivity();
+            });
+        }
+
+        window.addEventListener('storage', function(e) {
+            if (e.key === STORAGE_ACTIVITY_KEY && e.newValue) {
+                var ts = parseInt(e.newValue, 10);
+                if (!isNaN(ts) && ts > lastActivityAt) {
+                    lastActivityAt = ts;
+                    if (banner) banner.style.display = 'none';
+                }
+            } else if (e.key === STORAGE_LOGOUT_KEY && e.newValue) {
+                var logoutTs = parseInt(e.newValue, 10);
+                if (!isNaN(logoutTs) && logoutTs >= pageLoadAt) {
+                    triggerAutoLogout(false);
+                }
+            }
+        });
+
+        setInterval(function() {
+            if (isLoggingOut) return;
+            var idleMs = Date.now() - lastActivityAt;
+            if (idleMs >= TIMEOUT_MS) {
+                triggerAutoLogout(true);
+                return;
+            }
+            if (idleMs >= TIMEOUT_MS - WARNING_MS) {
+                var rem = Math.max(1, Math.ceil((TIMEOUT_MS - idleMs) / 1000));
+                if (secSpan) secSpan.textContent = String(rem);
+                if (banner) banner.style.display = 'block';
+            } else if (banner && banner.style.display !== 'none') {
+                banner.style.display = 'none';
+            }
+        }, 1000);
+    })();
+    </script>
+    {% endif %}
+
     {% block extra_js %}{% endblock %}
 </body>
 </html>

@@ -1,3 +1,4 @@
+from django.conf import settings
 from .models import format_user_display_name
 from .permissions import (
     is_admin_or_subadmin,
@@ -49,6 +50,7 @@ def role_permissions(request):
     return {
         'APP_TITLE': 'Radiotherapy Patient Scheduler',
         'APP_VERSION': 'v2.0 Django',
+        'INACTIVITY_TIMEOUT_SECONDS': getattr(settings, 'INACTIVITY_TIMEOUT_SECONDS', 300),
         'CURRENT_ROLE': current_role,
         'IS_ADMIN_OR_SUBADMIN': is_admin_sub,
         'PENDING_EMERGENCY_REQUESTS_COUNT': pending_em_count,

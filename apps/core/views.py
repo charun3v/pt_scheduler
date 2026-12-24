@@ -173,16 +173,35 @@ def register_account_view(request):
 
 
 def logout_view(request):
+    reason = request.GET.get('reason', '').strip().lower()
     if request.user.is_authenticated:
-        AuditLog.objects.create(
-            user=request.user,
-            action="USER_LOGOUT",
-            details=f"User {request.user.username} logged out.",
-            ip_address=request.META.get('REMOTE_ADDR')
-        )
+        if reason == 'inactivity':
+            AuditLog.objects.create(
+                user=request.user,
+                action="USER_AUTO_LOGOUT",
+                details=f"User {request.user.username} automatically logged out after 5 minutes of inactivity.",
+                ip_address=request.META.get('REMOTE_ADDR')
+            )
+        else:
+            AuditLog.objects.create(
+                user=request.user,
+                action="USER_LOGOUT",
+                details=f"User {request.user.username} logged out.",
+                ip_address=request.META.get('REMOTE_ADDR')
+            )
     logout(request)
-    messages.info(request, "You have been logged out safely.")
+    if reason == 'inactivity':
+        messages.warning(request, "You have been automatically logged out after 5 minutes of inactivity. Please log in again.")
+    else:
+        messages.info(request, "You have been logged out safely.")
     return redirect('login')
+
+
+def session_keep_alive_view(request):
+    """Lightweight endpoint called while the user is actively interacting client-side."""
+    if not request.user.is_authenticated:
+        return JsonResponse({'ok': False, 'expired': True}, status=401)
+    return JsonResponse({'ok': True})
 
 
 @login_required
