@@ -52,7 +52,8 @@
             <!-- Approval Form -->
             <form method="POST" action="{% url 'user_approve' target_user.id %}">
                 {% csrf_token %}
-                <input type="hidden" name="next" value="{{ next_url|default:'/dashboard/' }}">
+                {% url 'dashboard' as default_dashboard_url %}
+                <input type="hidden" name="next" value="{{ next_url|default:default_dashboard_url }}">
 
                 <!-- Prefix & Full Name -->
                 <div style="margin-bottom: 16px;">

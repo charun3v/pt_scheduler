@@ -2,9 +2,10 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-export WAITRESS_PORT="${WAITRESS_PORT:-8005}"
+export WAITRESS_PORT="${WAITRESS_PORT:-18005}"
 export HTTPS_PORT="${HTTPS_PORT:-443}"
 export SERVER_IP="${SERVER_IP:-192.168.5.99}"
+export URL_PREFIX="${URL_PREFIX:-/scheduler}"
 export USE_HTTPS=1
 export DJANGO_DEBUG="${DJANGO_DEBUG:-0}"
 
@@ -38,5 +39,5 @@ echo "[3/4] Starting Waitress backend on 127.0.0.1:$WAITRESS_PORT..."
 WAITRESS_PID=$!
 trap 'kill $WAITRESS_PID 2>/dev/null || true' EXIT INT TERM
 
-echo "[4/4] Starting Caddy HTTPS proxy at https://$SERVER_IP:$HTTPS_PORT ..."
+echo "[4/4] Starting Caddy HTTPS proxy at https://$SERVER_IP$URL_PREFIX/ (port $HTTPS_PORT) ..."
 caddy run --config Caddyfile

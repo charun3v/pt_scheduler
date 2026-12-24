@@ -2,9 +2,10 @@
 setlocal
 cd /d "%~dp0"
 
-set WAITRESS_PORT=8005
+set WAITRESS_PORT=18005
 set HTTPS_PORT=443
 set SERVER_IP=192.168.5.99
+set URL_PREFIX=/scheduler
 set USE_HTTPS=1
 set DJANGO_DEBUG=0
 
@@ -64,7 +65,7 @@ if errorlevel 1 (
 echo [3/4] Starting Waitress backend on 127.0.0.1:%WAITRESS_PORT%...
 start "EBRT Scheduler Waitress Backend" /MIN "%PY_BIN%" -m waitress --host=127.0.0.1 --port=%WAITRESS_PORT% --threads=16 --connection-limit=1000 config.wsgi:application
 
-echo [4/4] Starting Caddy HTTPS proxy at https://%SERVER_IP%:%HTTPS_PORT% ...
+echo [4/4] Starting Caddy HTTPS proxy at https://%SERVER_IP%%URL_PREFIX%/ (port %HTTPS_PORT%) ...
 echo Ensure TCP port %HTTPS_PORT% is allowed in Windows Firewall.
 echo Press Ctrl+C to stop Caddy (also close the Waitress backend window when stopping).
 echo.

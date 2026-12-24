@@ -1032,7 +1032,7 @@
 
     // Open Approve Confirmation Modal
     function openApproveModal(userId, username, prefix, fullName, roleId, roleName, regDate) {
-        document.getElementById('approveUserModalForm').action = '/users/' + userId + '/approve/';
+        document.getElementById('approveUserModalForm').action = "{% url 'user_approve' 0 %}".replace('/0/', '/' + userId + '/');
         document.getElementById('modalApproveUsername').innerText = username;
         document.getElementById('modalApprovePrefix').value = prefix || 'Dr.';
         document.getElementById('modalApproveFullName').value = fullName || '';
@@ -1056,7 +1056,7 @@
         document.getElementById('modalPtName').innerText = ptName;
         document.getElementById('modalPtMr').innerText = mrNo;
         document.getElementById('hideCommentInput').value = '';
-        document.getElementById('hidePatientForm').action = `/patients/${patientId}/hide-dashboard/`;
+        document.getElementById('hidePatientForm').action = "{% url 'patient_hide_dashboard' 0 %}".replace('/0/', '/' + patientId + '/');
         const modal = document.getElementById('hidePatientModal');
         modal.style.display = 'flex';
         setTimeout(() => document.getElementById('hideCommentInput').focus(), 50);

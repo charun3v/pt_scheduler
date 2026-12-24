@@ -1,4 +1,5 @@
 from django.shortcuts import render, redirect, get_object_or_404
+from django.urls import reverse
 from django.http import JsonResponse
 import json
 from django.contrib.auth import authenticate, login, logout
@@ -479,7 +480,7 @@ def user_approve_view(request, user_id):
 
         messages.success(request, f"User account '{profile.display_name}' approved and activated with role '{role_obj.role_name if role_obj else 'None'}'.")
         next_url = request.GET.get('next') or request.POST.get('next') or request.META.get('HTTP_REFERER')
-        if next_url and ('/dashboard' in next_url or '/users' in next_url):
+        if next_url and (next_url.split('?')[0].rstrip('/') == reverse('dashboard').rstrip('/') or '/dashboard' in next_url or '/users' in next_url):
             return redirect(next_url)
         return redirect('dashboard')
 
@@ -503,7 +504,7 @@ def user_approve_view(request, user_id):
         )
         messages.success(request, f"User account '{profile.display_name}' approved and activated successfully.")
         next_url = request.GET.get('next') or request.META.get('HTTP_REFERER')
-        if next_url and ('/dashboard' in next_url or '/users' in next_url):
+        if next_url and (next_url.split('?')[0].rstrip('/') == reverse('dashboard').rstrip('/') or '/dashboard' in next_url or '/users' in next_url):
             return redirect(next_url)
         return redirect('dashboard')
 
@@ -513,7 +514,7 @@ def user_approve_view(request, user_id):
         'profile': profile,
         'roles': roles,
         'prefixes': prefixes,
-        'next_url': request.GET.get('next') or request.META.get('HTTP_REFERER') or '/dashboard/',
+        'next_url': request.GET.get('next') or request.META.get('HTTP_REFERER') or reverse('dashboard'),
     })
 
 
@@ -555,7 +556,7 @@ def user_toggle_hide_dashboard_view(request, user_id):
 
     messages.success(request, msg)
     next_url = request.GET.get('next') or request.META.get('HTTP_REFERER')
-    if next_url and ('/dashboard' in next_url or '/users' in next_url):
+    if next_url and (next_url.split('?')[0].rstrip('/') == reverse('dashboard').rstrip('/') or '/dashboard' in next_url or '/users' in next_url):
         return redirect(next_url)
     return redirect('dashboard')
 
@@ -581,7 +582,7 @@ def user_delete_view(request, user_id):
         return redirect('user_list')
 
     profile = getattr(target_user, 'profile', None)
-    next_url = request.GET.get('next') or request.POST.get('next') or '/users/'
+    next_url = request.GET.get('next') or request.POST.get('next') or reverse('user_list')
 
     if request.method == 'POST':
         confirm_check = request.POST.get('confirm_delete')
@@ -607,7 +608,7 @@ def user_delete_view(request, user_id):
         )
 
         messages.success(request, f"User account '{username}' has been permanently deleted.")
-        if next_url and ('/dashboard' in next_url or '/users' in next_url):
+        if next_url and (next_url.split('?')[0].rstrip('/') == reverse('dashboard').rstrip('/') or '/dashboard' in next_url or '/users' in next_url):
             return redirect(next_url)
         return redirect('user_list')
 

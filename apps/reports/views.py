@@ -1222,7 +1222,7 @@ def manual_grid_ampersand_redirect(request, query_string=''):
     Fallback redirect for malformed URLs that passed '&' instead of '?' in the path.
     E.g. /reports/manual-grid/&start_date=... -> /reports/manual-grid/?start_date=...
     """
-    target = '/reports/manual-grid/'
+    target = reverse('manual_schedule_grid')
     if query_string:
         target += f'?{query_string}'
     return redirect(target)

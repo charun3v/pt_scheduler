@@ -5,10 +5,23 @@
 https://{$SERVER_IP:192.168.5.99}:{$HTTPS_PORT:443}, https://localhost:{$HTTPS_PORT:443}, https://127.0.0.1:{$HTTPS_PORT:443} {
     tls internal
 
-    handle_path /static/* {
+    @scheduler_noslash path /scheduler
+    redir @scheduler_noslash /scheduler/ permanent
+
+    handle_path /scheduler/static/* {
         root * ./staticfiles
         file_server
     }
 
-    reverse_proxy 127.0.0.1:{$WAITRESS_PORT:8005}
+    handle_path /scheduler/* {
+        reverse_proxy 127.0.0.1:{$WAITRESS_PORT:18005} {
+            header_up X-Forwarded-Proto https
+            header_up X-Forwarded-Host {host}
+        }
+    }
+
+    # Temporary redirect from root until a multi-app portal is added
+    handle / {
+        redir /scheduler/ temporary
+    }
 }

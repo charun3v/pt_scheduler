@@ -79,7 +79,17 @@ TIME_ZONE = 'Asia/Kolkata'
 USE_I18N = True
 USE_TZ = True
 
-STATIC_URL = '/static/'
+URL_PREFIX = os.environ.get('URL_PREFIX', '').strip().rstrip('/')
+if URL_PREFIX and not URL_PREFIX.startswith('/'):
+    URL_PREFIX = '/' + URL_PREFIX
+
+if URL_PREFIX:
+    FORCE_SCRIPT_NAME = URL_PREFIX
+    STATIC_URL = f'{URL_PREFIX}/static/'
+    SESSION_COOKIE_PATH = f'{URL_PREFIX}/'
+    CSRF_COOKIE_PATH = f'{URL_PREFIX}/'
+else:
+    STATIC_URL = '/static/'
 STATICFILES_DIRS = [BASE_DIR / 'static']
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 

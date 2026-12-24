@@ -717,7 +717,7 @@
 
                 const apptsToShow = (day.appointments || []).slice(0, 10);
                 apptsToShow.forEach(appt => {
-                    html += `<a href="/patients/${appt.patient_id}/"
+                    html += `<a href="${"{% url 'patient_detail' 0 %}".replace('/0/', '/' + appt.patient_id + '/')}"
                                class="appt-pill"
                                style="background: ${appt.color}; color: ${appt.text_color};"
                                onmouseenter="showApptTooltip(event, this)"
@@ -809,7 +809,7 @@
         document.getElementById('dayModalTitle').textContent = `Brachytherapy Schedule - ${dayObj.date_formatted} (${dayObj.appointments.length} patients)`;
         let html = '<div style="display: flex; flex-direction: column; gap: 10px;">';
         dayObj.appointments.forEach(a => {
-            html += `<a href="/patients/${a.patient_id}/" style="text-decoration: none; color: inherit; display: block; border-left: 4px solid ${a.color}; background: #f8fafc; padding: 10px 14px; border-radius: 4px; border: 1px solid #e2e8f0; border-left-width: 4px;">
+            html += `<a href="${"{% url 'patient_detail' 0 %}".replace('/0/', '/' + a.patient_id + '/')}" style="text-decoration: none; color: inherit; display: block; border-left: 4px solid ${a.color}; background: #f8fafc; padding: 10px 14px; border-radius: 4px; border: 1px solid #e2e8f0; border-left-width: 4px;">
                 <div style="font-weight: bold; color: #003366; font-size: 13px;">${escapeHtml(a.patient_name)} (${escapeHtml(a.age_sex)})</div>
                 <div style="font-size: 11.5px; color: #475569; margin-top: 2px;">
                     MR: <strong>${a.mr_no}</strong> | RT: <strong>${a.rt_no || '-'}</strong> | Application: <strong>${a.fraction}</strong>
@@ -870,15 +870,15 @@
         const container = document.getElementById('dateQueryResultsContainer');
         const fullLink = document.getElementById('btnModalFullPage');
         if (fullLink) {
-            fullLink.href = '/scheduler/brachytherapy/daily-list/?date=' + encodeURIComponent(targetDate);
+            fullLink.href = "{% url 'brachy_daily_patients' %}?date=" + encodeURIComponent(targetDate);
         }
         const printOTLink = document.getElementById('btnModalPrintOT');
         if (printOTLink) {
-            printOTLink.href = '/scheduler/brachytherapy/daily-list/print/?date=' + encodeURIComponent(targetDate);
+            printOTLink.href = "{% url 'brachy_ot_list_print' %}?date=" + encodeURIComponent(targetDate);
         }
         container.innerHTML = '<div style="text-align: center; padding: 24px; color: #0284c7; font-size: 13px;">⏳ Loading patients scheduled for ' + escapeHtml(targetDate) + '...</div>';
 
-        fetch('/scheduler/brachytherapy/api/daily-list/?date=' + encodeURIComponent(targetDate), {
+        fetch("{% url 'brachy_daily_patients_api' %}?date=" + encodeURIComponent(targetDate), {
             headers: { 'X-Requested-With': 'XMLHttpRequest' }
         })
         .then(r => r.json())
@@ -960,7 +960,7 @@
 
                     <!-- 3. Name (Patient name doubled to 192px) -->
                     <td style="padding: 7px 8px; width: 192px; min-width: 192px; max-width: 210px; word-break: break-word;">
-                        <a href="/patients/${a.patient_id}/" target="_blank" style="color: #003366; text-decoration: underline; font-weight: 700; font-size: 13px;">
+                        <a href="${"{% url 'patient_detail' 0 %}".replace('/0/', '/' + a.patient_id + '/')}" target="_blank" style="color: #003366; text-decoration: underline; font-weight: 700; font-size: 13px;">
                             ${escapeHtml(a.patient_name)}
                         </a>
                     </td>
@@ -1078,7 +1078,7 @@
         formData.append('fractions_treated', fractionsTreated);
         formData.append('csrfmiddlewaretoken', document.querySelector('[name=csrfmiddlewaretoken]').value);
 
-        fetch('/scheduler/brachytherapy/api/appointment/' + apptId + '/status/', {
+        fetch("{% url 'brachy_update_appointment_status_api' 0 %}".replace('/0/', '/' + apptId + '/'), {
             method: 'POST',
             body: formData,
             headers: { 'X-Requested-With': 'XMLHttpRequest' }
@@ -1128,7 +1128,7 @@
         formData.append('remarks', document.getElementById('cal_modal_remarks').value);
         formData.append('csrfmiddlewaretoken', document.querySelector('[name=csrfmiddlewaretoken]').value);
 
-        fetch('/scheduler/brachytherapy/api/appointment/' + apptId + '/edit/', {
+        fetch("{% url 'brachy_edit_appointment_api' 0 %}".replace('/0/', '/' + apptId + '/'), {
             method: 'POST',
             body: formData,
             headers: { 'X-Requested-With': 'XMLHttpRequest' }
@@ -1271,7 +1271,7 @@ function openIncompletePrevApptsModal(incompletePrior, ptName, mrNo, currentAppt
         renderIncompletePriorItems(incompletePrior, ptName, mrNo, currentApptId);
         document.getElementById('incompletePrevApptsModal').style.display = 'flex';
     } else {
-        fetch('/scheduler/brachytherapy/api/appointment/' + currentApptId + '/incomplete-prior/', {
+        fetch("{% url 'brachy_appointment_incomplete_prior_api' 0 %}".replace('/0/', '/' + currentApptId + '/'), {
             headers: { 'X-Requested-With': 'XMLHttpRequest' }
         })
         .then(r => r.json())
@@ -1371,7 +1371,7 @@ function savePrevIncompleteAppt(priorApptId, currentApptId) {
     formData.append('force', '1');
     formData.append('csrfmiddlewaretoken', document.querySelector('[name=csrfmiddlewaretoken]').value);
 
-    fetch('/scheduler/brachytherapy/api/appointment/' + priorApptId + '/status/', {
+    fetch("{% url 'brachy_update_appointment_status_api' 0 %}".replace('/0/', '/' + priorApptId + '/'), {
         method: 'POST',
         body: formData,
         headers: { 'X-Requested-With': 'XMLHttpRequest' }
@@ -1379,7 +1379,7 @@ function savePrevIncompleteAppt(priorApptId, currentApptId) {
     .then(r => r.json())
     .then(data => {
         if (data.success) {
-            fetch('/scheduler/brachytherapy/api/appointment/' + currentApptId + '/incomplete-prior/', {
+            fetch("{% url 'brachy_appointment_incomplete_prior_api' 0 %}".replace('/0/', '/' + currentApptId + '/'), {
                 headers: { 'X-Requested-With': 'XMLHttpRequest' }
             })
             .then(r => r.json())

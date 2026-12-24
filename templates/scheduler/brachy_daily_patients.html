@@ -545,7 +545,7 @@ function openIncompletePrevApptsModal(incompletePrior, ptName, mrNo, currentAppt
         document.getElementById('incompletePrevApptsModal').style.display = 'flex';
     } else {
         // Fetch dynamically from endpoint
-        fetch('/scheduler/brachytherapy/api/appointment/' + currentApptId + '/incomplete-prior/', {
+        fetch("{% url 'brachy_appointment_incomplete_prior_api' 0 %}".replace('/0/', '/' + currentApptId + '/'), {
             headers: { 'X-Requested-With': 'XMLHttpRequest' }
         })
         .then(r => r.json())
@@ -643,7 +643,7 @@ function savePrevIncompleteAppt(priorApptId, currentApptId) {
     formData.append('force', '1');
     formData.append('csrfmiddlewaretoken', document.querySelector('[name=csrfmiddlewaretoken]').value);
 
-    fetch('/scheduler/brachytherapy/api/appointment/' + priorApptId + '/status/', {
+    fetch("{% url 'brachy_update_appointment_status_api' 0 %}".replace('/0/', '/' + priorApptId + '/'), {
         method: 'POST',
         body: formData,
         headers: { 'X-Requested-With': 'XMLHttpRequest' }
@@ -652,7 +652,7 @@ function savePrevIncompleteAppt(priorApptId, currentApptId) {
     .then(data => {
         if (data.success) {
             // Check if there are other incomplete prior appointments for currentApptId
-            fetch('/scheduler/brachytherapy/api/appointment/' + currentApptId + '/incomplete-prior/', {
+            fetch("{% url 'brachy_appointment_incomplete_prior_api' 0 %}".replace('/0/', '/' + currentApptId + '/'), {
                 headers: { 'X-Requested-With': 'XMLHttpRequest' }
             })
             .then(r => r.json())
@@ -725,7 +725,7 @@ function submitBrachyStatus(e) {
     formData.append('remarks', document.getElementById('status_modal_remarks').value);
     formData.append('csrfmiddlewaretoken', document.querySelector('[name=csrfmiddlewaretoken]').value);
 
-    fetch('/scheduler/brachytherapy/api/appointment/' + apptId + '/status/', {
+    fetch("{% url 'brachy_update_appointment_status_api' 0 %}".replace('/0/', '/' + apptId + '/'), {
         method: 'POST',
         body: formData,
         headers: { 'X-Requested-With': 'XMLHttpRequest' }
@@ -777,7 +777,7 @@ function submitEditAppt(e) {
     formData.append('remarks', document.getElementById('modal_remarks').value);
     formData.append('csrfmiddlewaretoken', document.querySelector('[name=csrfmiddlewaretoken]').value);
 
-    fetch('/scheduler/brachytherapy/api/appointment/' + apptId + '/edit/', {
+    fetch("{% url 'brachy_edit_appointment_api' 0 %}".replace('/0/', '/' + apptId + '/'), {
         method: 'POST',
         body: formData,
         headers: { 'X-Requested-With': 'XMLHttpRequest' }

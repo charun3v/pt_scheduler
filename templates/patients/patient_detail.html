@@ -799,7 +799,7 @@
 <script>
 function openActualStatusModal(courseId, actStart, actEnd, statusId, curStatus, planStart, planEnd, notes, simDate, treatmentType) {
     document.getElementById('modalCourseTitle').innerText = 'Course #' + courseId;
-    document.getElementById('actualStatusModalForm').action = '/scheduler/course/' + courseId + '/actual-status/';
+    document.getElementById('actualStatusModalForm').action = "{% url 'update_actual_treatment_status' 0 %}".replace('/0/', '/' + courseId + '/');
 
     var isComp = (curStatus === 'Completed' || (!statusId && curStatus !== 'Cancelled'));
     if (statusId) {

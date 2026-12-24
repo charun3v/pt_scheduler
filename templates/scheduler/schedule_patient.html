@@ -590,7 +590,7 @@
         if (pill) pill.innerText = 'Calculating slots...';
         if (container) container.innerHTML = '<div style="padding: 16px; text-align: center; color: #003366; background: #f6f8fa; border: 1px solid #d0d7de;">Calculating available slots...</div>';
 
-        const url = `/scheduler/api/mapped-machine-slots/?technique_id=${techId}&special_technique_id=${specTechId}&sim_date=${simDate}`;
+        const url = `{% url 'api_mapped_machine_slots' %}?technique_id=${techId}&special_technique_id=${specTechId}&sim_date=${simDate}`;
 
         fetch(url)
             .then(res => res.json())

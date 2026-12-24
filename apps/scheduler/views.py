@@ -1,5 +1,6 @@
 from apps.reports.views import get_consultant_signing_options
 from django.shortcuts import render, redirect, get_object_or_404
+from django.urls import reverse
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
 from django.db import transaction
@@ -1967,7 +1968,7 @@ def brachy_schedule_patient_view(request, patient_id):
             return JsonResponse({
                 'success': True,
                 'message': success_msg,
-                'redirect_url': f'/patients/{patient.id}/'
+                'redirect_url': reverse('patient_detail', args=[patient.id])
             })
 
         return redirect('patient_detail', patient_id=patient.id)
@@ -2638,7 +2639,7 @@ def brachy_search_patients_api(request):
         if not unit_str:
             unit_str = "I"
 
-        sched_url = f"/scheduler/patient/{p.id}/brachytherapy/"
+        sched_url = reverse('brachy_schedule_patient', args=[p.id])
         if target_date:
             sched_url += f"?target_date={target_date}"
 
