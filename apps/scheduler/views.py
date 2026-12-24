@@ -356,6 +356,10 @@ def schedule_patient_view(request, patient_id):
             messages.error(request, "Treatment Technique is mandatory for scheduling.")
             return redirect('schedule_patient', patient_id=patient.id)
 
+        if not spec_tech_obj:
+            messages.error(request, "Special Technique is mandatory for scheduling (choose 'None' if not applicable).")
+            return redirect('schedule_patient', patient_id=patient.id)
+
         if not dose:
             messages.error(request, "Planned Dose (Gy) is mandatory for scheduling.")
             return redirect('schedule_patient', patient_id=patient.id)
@@ -568,8 +572,8 @@ def get_nearest_free_slot_api(request):
 
     # Search up to 60 days ahead
     for _ in range(60):
-        # Skip Sundays (weekday 6) and scheduled Holidays
-        if curr_date.weekday() != 6 and curr_date not in holiday_dates:
+        # Skip Saturdays (weekday 5), Sundays (weekday 6), and scheduled Holidays
+        if curr_date.weekday() not in (5, 6) and curr_date not in holiday_dates:
             machine_total_booked = TreatmentSchedule.objects.filter(machine=machine, date_of_start=curr_date).count()
 
             if shift:
@@ -657,13 +661,13 @@ def get_mapped_machines_slots_api(request):
         if not active_shifts:
             continue
 
-        # Find earliest available free slot (skipping Sundays and scheduled Holidays)
+        # Find earliest available free slot (skipping Saturdays, Sundays, and scheduled Holidays)
         # Capacity rule: Exactly 1 patient per shift accommodated per day
         curr_date = start_search
         found_slot = None
 
         for _ in range(60):
-            if curr_date.weekday() != 6 and curr_date not in holiday_dates:  # Skip Sunday and Holidays
+            if curr_date.weekday() not in (5, 6) and curr_date not in holiday_dates:  # Skip Saturday, Sunday and Holidays
                 # Auto-designate the first open shift on this date with 0 bookings (< 1 patient/shift limit)
                 free_shift = None
                 for sh in active_shifts:

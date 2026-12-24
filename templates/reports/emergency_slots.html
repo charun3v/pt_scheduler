@@ -272,8 +272,8 @@
                             <td style="max-width: 185px; overflow: hidden; text-overflow: ellipsis; color: #334155;" title="{{ req.patient.diagnosis|default:'-' }}">
                                 {{ req.patient.diagnosis|default:"-" }}
                             </td>
-                            <td style="max-width: 120px; overflow: hidden; text-overflow: ellipsis; color: #0369a1; font-weight: 600;" title="{{ req.special_technique.name|default:'-' }}">
-                                {{ req.special_technique.name|default:"-" }}
+                            <td style="max-width: 120px; overflow: hidden; text-overflow: ellipsis; color: #0369a1; font-weight: 600;" title="{{ req.special_technique_sheet_display }}">
+                                {{ req.special_technique_sheet_display }}
                             </td>
                             <td style="text-align: center;">
                                 {% if req.emergency_requested_category == 'Vacant' %}
@@ -534,7 +534,7 @@
                         </td>
                         <td style="font-weight: 700; color: #111; max-width: 170px; overflow: hidden; text-overflow: ellipsis;" class="col-name" title="{{ s.patient.pt_name }}">{{ s.patient.pt_name }}</td>
                         <td style="color: #334155; max-width: 190px; overflow: hidden; text-overflow: ellipsis;" class="col-diagnosis" title="{{ s.patient.diagnosis|default:'-' }}">{{ s.patient.diagnosis|default:"-" }}</td>
-                        <td style="color: #0369a1; font-weight: 600; max-width: 125px; overflow: hidden; text-overflow: ellipsis;" class="col-spec-tech" title="{{ s.special_technique.name|default:'-' }}">{{ s.special_technique.name|default:"-" }}</td>
+                        <td style="color: #0369a1; font-weight: 600; max-width: 125px; overflow: hidden; text-overflow: ellipsis;" class="col-spec-tech" title="{{ s.special_technique_sheet_display }}">{{ s.special_technique_sheet_display }}</td>
                         <td style="text-align: center;">
                             {% if s.slot_category == 'Emergency' or s.status == 'Emergency' %}
                                 <span class="badge-status" style="background: #fee2e2; color: #991b1b; border: 1px solid #f87171; font-weight: bold; font-size: 10px; padding: 1px 5px; white-space: nowrap;">

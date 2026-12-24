@@ -11,17 +11,27 @@
         background: #ffffff;
     }
     .stats-sheet {
-        width: 100%;
+        width: max-content;
         border-collapse: collapse;
-        font-size: 12px;
+        font-size: 11.5px;
         font-family: Calibri, "Segoe UI", Arial, sans-serif;
+        table-layout: fixed;
     }
     .stats-sheet th,
     .stats-sheet td {
         border: 1px solid #cbd5e1;
-        padding: 5px 8px;
+        padding: 4px 3px;
         text-align: center;
         white-space: nowrap;
+        box-sizing: border-box;
+    }
+    .stats-sheet th.shift-col,
+    .stats-sheet td.shift-cell {
+        width: 9ch;
+        min-width: 9ch;
+        max-width: 9ch;
+        overflow: hidden;
+        text-overflow: ellipsis;
     }
     .stats-sheet thead tr.mach-hdr th {
         background: #003366;
@@ -137,10 +147,18 @@
     <!-- Spreadsheet Table -->
     <div class="stats-sheet-wrap">
         <table class="stats-sheet" id="machineStatsSpreadsheet">
+            <colgroup>
+                <col style="width: 110px;">
+                {% for mh in machine_headers %}
+                    {% for sh in mh.shifts %}
+                        <col style="width: 9ch;">
+                    {% endfor %}
+                {% endfor %}
+            </colgroup>
             <thead>
                 <!-- Row 1: Machine Names -->
                 <tr class="mach-hdr">
-                    <th rowspan="2" class="sticky-col" style="min-width: 115px;">Date</th>
+                    <th rowspan="2" class="sticky-col" style="width: 110px; min-width: 110px; max-width: 110px; padding: 4px 6px;">Date</th>
                     {% for mh in machine_headers %}
                         <th colspan="{{ mh.colspan }}" title="{{ mh.machine.name }}">
                             {{ mh.machine.name }}
@@ -151,7 +169,7 @@
                 <tr class="shift-hdr">
                     {% for mh in machine_headers %}
                         {% for sh in mh.shifts %}
-                            <th>{{ sh.name }}</th>
+                            <th class="shift-col">{{ sh.name }}</th>
                         {% endfor %}
                     {% endfor %}
                 </tr>
@@ -159,9 +177,9 @@
             <tbody>
                 {% for row in date_rows %}
                 <tr>
-                    <td class="sticky-col">{{ row.date|date:"D, d-M-Y" }}</td>
+                    <td class="sticky-col" style="padding: 4px 6px;">{{ row.date|date:"D, d-M-Y" }}</td>
                     {% for c in row.cells %}
-                        <td>
+                        <td class="shift-cell">
                             {% if c.has_data %}
                                 <span class="cell-val" title="Treated: {{ c.treated }} (incl. {{ c.new_cases }} new)">{{ c.display }}</span>
                             {% else %}
@@ -179,9 +197,9 @@
             {% if date_rows %}
             <tfoot>
                 <tr>
-                    <td class="sticky-col">Total (Treated / New)</td>
+                    <td class="sticky-col" style="padding: 4px 6px;">Total (Treated / New)</td>
                     {% for tc in total_cells %}
-                        <td>
+                        <td class="shift-cell">
                             {% if tc.treated > 0 or tc.new_cases > 0 %}
                                 <span class="cell-val">{{ tc.display }}</span>
                             {% else %}

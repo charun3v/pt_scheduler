@@ -366,6 +366,16 @@ class TreatmentSchedule(models.Model):
     def __str__(self):
         return f"{self.patient.pt_name} - {self.machine.name if self.machine else 'Unassigned'} ({self.date_of_start or 'No Start Date'})"
 
+    @property
+    def special_technique_sheet_display(self):
+        """Returns '--' when Special Technique is None/empty, else its name."""
+        if not self.special_technique:
+            return '--'
+        name = (self.special_technique.name or '').strip()
+        if not name or name.lower() in ('none', '-', '--'):
+            return '--'
+        return name
+
     def clean(self):
         super().clean()
         if self.date_of_sim and self.date_of_start and self.date_of_start < self.date_of_sim:

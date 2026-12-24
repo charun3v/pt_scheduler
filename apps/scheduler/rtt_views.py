@@ -857,7 +857,7 @@ def machine_stats_summary_view(request):
     first_shift_by_mach = {}
 
     for m in machines:
-        shift_dict = {}
+        shift_dict = {sh.id: sh for sh in all_active_shifts}
         try:
             mapping = m.mapping
             for sh in mapping.allowed_shifts.filter(is_active=True):
@@ -867,10 +867,6 @@ def machine_stats_summary_view(request):
 
         for sid, sh in recorded_shifts_by_mach.get(m.id, {}).items():
             shift_dict[sid] = sh
-
-        if not shift_dict:
-            for sh in all_active_shifts:
-                shift_dict[sh.id] = sh
 
         m_shifts = sorted(shift_dict.values(), key=lambda s: (s.display_order, s.name))
         if m_shifts:

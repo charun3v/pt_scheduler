@@ -365,14 +365,14 @@
 
                     <div>
                         <label for="specialTechSelect" style="display: block; font-size: 11px; font-weight: 600; margin-bottom: 2px; color: #24292f;">
-                            Special Technique:
+                            Special Technique: *
                         </label>
-                        <select name="special_technique" id="specialTechSelect" onchange="loadMappedMachinesSlots();"
-                                class="form-control-compact">
+                        <select name="special_technique" id="specialTechSelect" required onchange="loadMappedMachinesSlots();"
+                                class="form-control-compact" style="font-weight: 600;">
+                            <option value="" {% if not schedule or not schedule.special_technique_id %}selected{% endif %}>-- Select --</option>
                             {% for st in special_techniques %}
                                 <option value="{{ st.id }}"
-                                    {% if schedule and schedule.special_technique_id == st.id %}selected
-                                    {% elif not schedule and st.name == 'None' %}selected{% endif %}>
+                                    {% if schedule and schedule.special_technique_id == st.id %}selected{% endif %}>
                                     {{ st.name }}
                                 </option>
                             {% endfor %}
@@ -935,6 +935,13 @@
         if (!intentVal) {
             alert("Treatment Intent is mandatory (Radical, Palliative, Adjuvant, Neo-adjuvant).");
             document.getElementById('intentSelect')?.focus();
+            return false;
+        }
+
+        const specTechVal = document.getElementById('specialTechSelect')?.value;
+        if (!specTechVal) {
+            alert("Special Technique is mandatory for scheduling (choose 'None' if not applicable).");
+            document.getElementById('specialTechSelect')?.focus();
             return false;
         }
 
