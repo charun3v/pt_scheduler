@@ -297,15 +297,16 @@
                     <col style="width: 17ch;">                 <!-- C: Simulation Date (15 chars max + 2 = 17ch) -->
                     <col style="width: 8ch;">                  <!-- D: RT No. (6 chars max + 2 = 8ch) -->
                     <col style="width: 25ch;">                 <!-- E: Diagnosis -->
-                    <col style="width: 16ch;">                 <!-- F: Start Date (14 chars max + 2 = 16ch) -->
-                    <col style="width: 8ch;">                  <!-- G: Shift (5 chars max + 3 = 8ch) -->
-                    <col style="width: 18ch;">                 <!-- H: Machine (doubled to 18ch) -->
-                    <col style="width: 19ch;">                 <!-- I: Consultant Name (17 chars max + 2 = 19ch) -->
-                    <col style="width: 13ch;">                 <!-- J: Jr Resident -->
-                    <col style="width: 78px;">                 <!-- K: Status -->
+                    <col style="width: 15ch;">                 <!-- F: Special Technique -->
+                    <col style="width: 16ch;">                 <!-- G: Start Date (14 chars max + 2 = 16ch) -->
+                    <col style="width: 8ch;">                  <!-- H: Shift (5 chars max + 3 = 8ch) -->
+                    <col style="width: 18ch;">                 <!-- I: Machine (doubled to 18ch) -->
+                    <col style="width: 19ch;">                 <!-- J: Consultant Name (17 chars max + 2 = 19ch) -->
+                    <col style="width: 13ch;">                 <!-- K: Jr Resident -->
+                    <col style="width: 78px;">                 <!-- L: Status -->
                 </colgroup>
                 <thead>
-                    <!-- Column Letters (Excel A-K) -->
+                    <!-- Column Letters (Excel A-L) -->
                     <tr>
                         <th class="col-letter" style="width: 32px;"></th>
                         <th class="col-letter" style="width: 13ch;">A</th>
@@ -313,12 +314,13 @@
                         <th class="col-letter" style="width: 17ch;">C</th>
                         <th class="col-letter" style="width: 8ch;">D</th>
                         <th class="col-letter" style="width: 25ch;">E</th>
-                        <th class="col-letter" style="background: #d4edda; color: #155724; font-weight: bold; width: 16ch;">F (Edit)</th>
-                        <th class="col-letter" style="background: #d4edda; color: #155724; font-weight: bold; width: 8ch;">G (Edit)</th>
-                        <th class="col-letter" style="background: #d4edda; color: #155724; font-weight: bold; width: 18ch;">H (Edit)</th>
-                        <th class="col-letter" style="width: 19ch;">I</th>
-                        <th class="col-letter" style="width: 13ch;">J</th>
-                        <th class="col-letter" style="width: 78px;">K</th>
+                        <th class="col-letter" style="width: 15ch;">F</th>
+                        <th class="col-letter" style="background: #d4edda; color: #155724; font-weight: bold; width: 16ch;">G (Edit)</th>
+                        <th class="col-letter" style="background: #d4edda; color: #155724; font-weight: bold; width: 8ch;">H (Edit)</th>
+                        <th class="col-letter" style="background: #d4edda; color: #155724; font-weight: bold; width: 18ch;">I (Edit)</th>
+                        <th class="col-letter" style="width: 19ch;">J</th>
+                        <th class="col-letter" style="width: 13ch;">K</th>
+                        <th class="col-letter" style="width: 78px;">L</th>
                     </tr>
                     <!-- Real Headers in User-Specified Order -->
                     <tr>
@@ -328,6 +330,7 @@
                         <th style="width: 17ch; white-space: nowrap;">Simulation Date</th>
                         <th style="width: 8ch; white-space: nowrap;">RT No.</th>
                         <th style="width: 25ch; white-space: nowrap;">Diagnosis</th>
+                        <th style="width: 15ch; white-space: nowrap;">Special Technique</th>
                         <th style="background: #c3e6cb; color: #155724; width: 16ch; white-space: nowrap;" title="Start Date (Editable)">Start Date</th>
                         <th style="background: #c3e6cb; color: #155724; width: 8ch; white-space: nowrap;" title="Shift (Editable)">Shift</th>
                         <th style="background: #c3e6cb; color: #155724; width: 18ch; white-space: nowrap;" title="Machine (Assigned)">Machine</th>
@@ -365,6 +368,11 @@
                         <!-- 5. Diagnosis -->
                         <td style="width: 25ch; max-width: 25ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="{{ s.patient.diagnosis }}">
                             {{ s.patient.diagnosis|truncatechars:28 }}
+                        </td>
+
+                        <!-- 6. Special Technique -->
+                        <td style="width: 15ch; max-width: 15ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #0369a1; font-weight: 600;" title="{{ s.special_technique.name|default:'-' }}">
+                            {{ s.special_technique.name|default:'-' }}
                         </td>
 
                         <!-- 6. EDITABLE: Start Date (16ch max width: 14 chars + 2) -->
@@ -435,7 +443,7 @@
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="12" style="text-align: center; padding: 40px; color: #666;">
+                        <td colspan="13" style="text-align: center; padding: 40px; color: #666;">
                             <div style="font-size: 28px; margin-bottom: 8px;">📋</div>
                             <strong>No scheduled patients found matching this criteria.</strong>
                             <div style="font-size: 12px; margin-top: 4px;">

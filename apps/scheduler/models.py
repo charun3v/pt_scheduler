@@ -668,6 +668,11 @@ class MachineDailyPatientEntry(models.Model):
         ('new_patient', 'New Patient Treated'),
         ('treatment_ended', 'Treatment Ended'),
     ]
+    SLOT_TYPE_CHOICES = [
+        ('Regular slot', 'Regular slot'),
+        ('Emergency/vacant slot', 'Emergency/vacant slot'),
+        ('Off slot', 'Off slot'),
+    ]
 
     daily_stat = models.ForeignKey(MachineDailyStats, on_delete=models.CASCADE, related_name='patient_entries')
     entry_type = models.CharField(max_length=20, choices=ENTRY_TYPE_CHOICES, db_index=True)
@@ -676,6 +681,7 @@ class MachineDailyPatientEntry(models.Model):
     mr_no = models.CharField(max_length=50, verbose_name="MR Number")
     patient_name = models.CharField(max_length=200, blank=True, default='', verbose_name="Patient Name")
     diagnosis = models.CharField(max_length=255, blank=True, default='', verbose_name="Diagnosis")
+    slot_type = models.CharField(max_length=30, choices=SLOT_TYPE_CHOICES, blank=True, default='', verbose_name="Slot Type")
     is_emergency = models.BooleanField(default=False, verbose_name="Emergency / Vacant Slot")
     created_at = models.DateTimeField(default=timezone.now)
 
@@ -684,5 +690,11 @@ class MachineDailyPatientEntry(models.Model):
 
     def __str__(self):
         return f"{self.get_entry_type_display()}: {self.mr_no} - {self.patient_name}"
+
+    @property
+    def slot_type_display(self):
+        if self.slot_type:
+            return self.slot_type
+        return 'Emergency/vacant slot' if self.is_emergency else 'Regular slot'
 
 

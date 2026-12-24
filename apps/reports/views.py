@@ -622,7 +622,7 @@ def emergency_slots_report_view(request):
             end_date_str = end_date.isoformat()
 
     base_qs = TreatmentSchedule.objects.select_related(
-        'patient', 'patient__primary_consultant', 'machine', 'shift', 'technique',
+        'patient', 'patient__primary_consultant', 'machine', 'shift', 'technique', 'special_technique',
         'emergency_requested_by', 'emergency_approved_by'
     ).filter(
         Q(is_emergency_slot=True) | Q(status__in=['Emergency', 'Vacant'])
@@ -660,7 +660,7 @@ def emergency_slots_report_view(request):
 
     # Pending Emergency / Vacant Slot Requests (submitted by Consultants/Residents, awaiting Admin/SubAdmin approval)
     pending_qs = TreatmentSchedule.objects.select_related(
-        'patient', 'patient__primary_consultant', 'machine', 'shift', 'technique',
+        'patient', 'patient__primary_consultant', 'machine', 'shift', 'technique', 'special_technique',
         'emergency_requested_machine', 'emergency_requested_shift', 'emergency_requested_by'
     ).filter(
         is_emergency_slot=False,
@@ -1578,21 +1578,21 @@ def export_manual_schedule_grid_excel(schedules, machine, start_date, end_date):
     ws.title = "Treatment Grid"
 
     # Header Title
-    ws.merge_cells('A1:K1')
+    ws.merge_cells('A1:L1')
     ws['A1'] = "KIDWAI MEMORIAL INSTITUTE OF ONCOLOGY - RADIATION ONCOLOGY"
     ws['A1'].font = Font(name="Calibri", size=14, bold=True, color="FFFFFF")
     ws['A1'].fill = PatternFill(start_color="107C41", end_color="107C41", fill_type="solid")
     ws['A1'].alignment = Alignment(horizontal="center", vertical="center")
 
-    ws.merge_cells('A2:K2')
+    ws.merge_cells('A2:L2')
     ws['A2'] = f"Teletherapy Treatment Schedule Worksheet: {mach_label} | {start_date.strftime('%d-%b-%Y')} to {end_date.strftime('%d-%b-%Y')} | Total: {schedules.count()} Patients"
     ws['A2'].font = Font(name="Calibri", size=11, bold=True, color="FFFFFF")
     ws['A2'].fill = PatternFill(start_color="0E6333", end_color="0E6333", fill_type="solid")
     ws['A2'].alignment = Alignment(horizontal="center", vertical="center")
 
-    # Column order: MR No, Patient Name, Simulation Date, RT No, Diagnosis, Start Date, Shift, Machine, Consultant Name, Jr Resident
+    # Column order: MR No, Patient Name, Simulation Date, RT No, Diagnosis, Special Technique, Start Date, Shift, Machine, Consultant Name, Jr Resident
     headers = [
-        "#", "MR No.", "Patient Name", "Simulation Date", "RT No.", "Diagnosis",
+        "#", "MR No.", "Patient Name", "Simulation Date", "RT No.", "Diagnosis", "Special Technique",
         "Start Date", "Shift", "Machine", "Consultant Name", "Jr Resident"
     ]
     ws.append([])
@@ -1617,6 +1617,7 @@ def export_manual_schedule_grid_excel(schedules, machine, start_date, end_date):
             sim_date_str,
             s.patient.rt_no or "-",
             s.patient.diagnosis or "-",
+            s.special_technique.name if s.special_technique else "-",
             s.date_of_start.strftime("%d-%m-%Y") if s.date_of_start else "Pending",
             s.shift_display,
             s.machine_display,
@@ -1909,13 +1910,13 @@ def export_emergency_slots_excel(schedules):
     ws = wb.active
     ws.title = "Emergency Slots"
 
-    ws.merge_cells('A1:L1')
+    ws.merge_cells('A1:N1')
     ws['A1'] = "KIDWAI MEMORIAL INSTITUTE OF ONCOLOGY - EMERGENCY & VACANT SLOTS QUEUE"
     ws['A1'].font = Font(name="Calibri", size=13, bold=True, color="991B1B")
     ws['A1'].alignment = Alignment(horizontal="center")
 
     headers = [
-        "MR No.", "Patient Name", "Classification", "Intended Start",
+        "MR No.", "Patient Name", "Diagnosis", "Special Technique", "Classification", "Intended Start",
         "Emergency Indication / Reason", "Machine", "Shift", "Consultant",
         "Unit", "Status", "Requested By & Date/Time", "Approved By & Date/Time"
     ]
@@ -1929,7 +1930,7 @@ def export_emergency_slots_excel(schedules):
         cell = ws.cell(row=3, column=col_num)
         cell.font = header_font
         cell.fill = header_fill
-        cell.alignment = Alignment(horizontal="center" if col_num in (1, 3, 4, 7, 9, 10) else "left")
+        cell.alignment = Alignment(horizontal="center" if col_num in (1, 5, 6, 9, 11, 12) else "left")
 
     for s in schedules:
         req_str = (
@@ -1945,6 +1946,8 @@ def export_emergency_slots_excel(schedules):
         ws.append([
             s.patient.mr_no,
             s.patient.pt_name,
+            s.patient.diagnosis or "-",
+            s.special_technique.name if s.special_technique else "-",
             s.slot_category or s.status,
             s.intended_start_date.strftime("%d-%m-%Y") if s.intended_start_date else "TBD",
             s.emergency_reason or "Emergency Indication",
@@ -1975,7 +1978,7 @@ def export_emergency_slots_csv(schedules):
     writer.writerow(["KIDWAI MEMORIAL INSTITUTE OF ONCOLOGY - EMERGENCY & VACANT SLOTS QUEUE"])
     writer.writerow([])
     writer.writerow([
-        "MR No.", "Patient Name", "Classification", "Intended Start",
+        "MR No.", "Patient Name", "Diagnosis", "Special Technique", "Classification", "Intended Start",
         "Emergency Indication / Reason", "Machine", "Shift", "Consultant",
         "Unit", "Status", "Requested By & Date/Time", "Approved By & Date/Time"
     ])
@@ -1993,6 +1996,8 @@ def export_emergency_slots_csv(schedules):
         writer.writerow([
             s.patient.mr_no,
             s.patient.pt_name,
+            s.patient.diagnosis or "-",
+            s.special_technique.name if s.special_technique else "-",
             s.slot_category or s.status,
             s.intended_start_date.strftime("%d-%m-%Y") if s.intended_start_date else "TBD",
             s.emergency_reason or "Emergency Indication",

@@ -290,7 +290,10 @@ def rtt_enter_machine_stats_view(request):
 
         new_mr_nos = request.POST.getlist('new_mr_no')
         new_shift_ids = request.POST.getlist('new_shift_id')
+        new_slot_types = request.POST.getlist('new_slot_type')
         new_emerg_flags = request.POST.getlist('new_is_emergency')
+        has_slot_type_field = ('new_slot_type' in request.POST)
+        valid_slot_types = {c[0] for c in MachineDailyPatientEntry.SLOT_TYPE_CHOICES}
         ended_mr_nos = request.POST.getlist('ended_mr_no')
 
         # Parse and aggregate shift stats
@@ -321,12 +324,21 @@ def rtt_enter_machine_stats_view(request):
 
         valid_shifts = {s.id: s for s in shifts}
         new_entries = []
+        slot_type_errors = []
         for idx, mr_raw in enumerate(new_mr_nos):
             info = _resolve_patient_entry(mr_raw)
             if not info:
                 continue
-            flag_val = (new_emerg_flags[idx] if idx < len(new_emerg_flags) else '0').strip()
-            info['is_emergency'] = (flag_val == '1')
+            slot_val = (new_slot_types[idx] if idx < len(new_slot_types) else '').strip()
+            if not slot_val and not has_slot_type_field and 'new_is_emergency' in request.POST:
+                flag_val = (new_emerg_flags[idx] if idx < len(new_emerg_flags) else '0').strip()
+                slot_val = 'Emergency/vacant slot' if flag_val == '1' else 'Regular slot'
+            if slot_val not in valid_slot_types:
+                slot_type_errors.append(
+                    f"Slot Type is mandatory for new patient MR {info['mr_no']} (choose Regular slot, Emergency/vacant slot, or Off slot)."
+                )
+            info['slot_type'] = slot_val
+            info['is_emergency'] = (slot_val == 'Emergency/vacant slot')
             sh_raw = (new_shift_ids[idx] if idx < len(new_shift_ids) else '').strip()
             resolved_shift = valid_shifts.get(int(sh_raw)) if sh_raw.isdigit() else None
             if not resolved_shift and info['patient']:
@@ -348,6 +360,52 @@ def rtt_enter_machine_stats_view(request):
                 continue
             info['is_emergency'] = False
             ended_entries.append(info)
+
+        if slot_type_errors:
+            for err in slot_type_errors:
+                messages.error(request, err)
+            submitted_shift_rows = []
+            for idx, sid_raw in enumerate(shift_ids):
+                sid_clean = (sid_raw or '').strip()
+                cnt_clean = (shift_counts[idx] if idx < len(shift_counts) else '').strip()
+                if sid_clean.isdigit() or cnt_clean:
+                    submitted_shift_rows.append({
+                        'shift_id': int(sid_clean) if sid_clean.isdigit() else None,
+                        'patients_treated': cnt_clean,
+                    })
+            submitted_new_rows = [
+                {
+                    'mr_no': item['mr_no'],
+                    'patient_name': item['patient_name'],
+                    'diagnosis': item['diagnosis'],
+                    'shift_id': item['shift'].id if item.get('shift') else None,
+                    'slot_type': item.get('slot_type', ''),
+                    'is_emergency': item.get('is_emergency', False),
+                }
+                for item in new_entries
+            ]
+            submitted_ended_rows = [
+                {
+                    'mr_no': item['mr_no'],
+                    'patient_name': item['patient_name'],
+                    'diagnosis': item['diagnosis'],
+                }
+                for item in ended_entries
+            ]
+            return render(request, 'scheduler/rtt_enter_machine_stats.html', {
+                'machines': machines,
+                'shifts': shifts,
+                'selected_machine': selected_machine,
+                'stat_date': stat_date,
+                'stat_date_str': stat_date.isoformat(),
+                'existing_stat': existing_stat,
+                'is_locked_for_user': is_locked_for_user,
+                'shift_rows': submitted_shift_rows,
+                'new_patient_rows': submitted_new_rows,
+                'ended_patient_rows': submitted_ended_rows,
+                'notes_val': notes,
+                'can_approve': can_approve,
+            })
 
         with transaction.atomic():
             if existing_stat:
@@ -384,6 +442,7 @@ def rtt_enter_machine_stats_view(request):
                     mr_no=item['mr_no'],
                     patient_name=item['patient_name'],
                     diagnosis=item['diagnosis'],
+                    slot_type=item['slot_type'],
                     is_emergency=item['is_emergency'],
                 )
 
@@ -395,6 +454,7 @@ def rtt_enter_machine_stats_view(request):
                     mr_no=item['mr_no'],
                     patient_name=item['patient_name'],
                     diagnosis=item['diagnosis'],
+                    slot_type='',
                     is_emergency=False,
                 )
 
@@ -687,7 +747,7 @@ def rtt_machine_stats_pdf_view(request):
                         Paragraph(p.mr_no, cell_style),
                         Paragraph(p.patient_name or '-', cell_style),
                         Paragraph(p.diagnosis or '-', cell_style),
-                        Paragraph('Emergency / Vacant' if p.is_emergency else 'Regular', cell_style),
+                        Paragraph(p.slot_type_display, cell_style),
                     ])
                 t_new = Table(pt_rows, colWidths=[35 * mm, 52 * mm, 63 * mm, 32 * mm])
                 t_new.setStyle(TableStyle([

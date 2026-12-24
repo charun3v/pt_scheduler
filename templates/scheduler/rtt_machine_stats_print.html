@@ -84,7 +84,7 @@
                     <tbody>
                         {% for p in stat.new_patient_entries %}
                         <tr>
-                            <td>New Patient{% if p.is_emergency %} <strong>(Emergency)</strong>{% endif %}</td>
+                            <td>New Patient (<strong>{{ p.slot_type_display }}</strong>)</td>
                             <td><strong>{{ p.mr_no }}</strong></td>
                             <td>{{ p.patient_name }}</td>
                             <td>{{ p.diagnosis|default:"-" }}</td>

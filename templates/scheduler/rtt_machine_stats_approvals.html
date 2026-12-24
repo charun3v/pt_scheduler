@@ -150,7 +150,9 @@
                                 {% for p in st.new_patient_entries %}
                                     <div style="font-size: 11px; white-space: nowrap;">
                                         <strong>{{ p.mr_no }}</strong> ({{ p.patient_name|truncatechars:18 }})
-                                        {% if p.is_emergency %}<span style="color: #dc2626; font-weight: bold;">[Emerg]</span>{% endif %}
+                                        {% if p.slot_type_display == 'Emergency/vacant slot' %}<span style="color: #dc2626; font-weight: bold;">[Emergency/vacant slot]</span>
+                                        {% elif p.slot_type_display == 'Off slot' %}<span style="color: #9333ea; font-weight: bold;">[Off slot]</span>
+                                        {% else %}<span style="color: #475569;">[Regular slot]</span>{% endif %}
                                     </div>
                                 {% empty %}
                                     <span style="color: #94a3b8;">-</span>

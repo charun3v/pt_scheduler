@@ -98,44 +98,44 @@
                     </span>
                 </div>
 
-                <div id="shiftRowsContainer" style="display: flex; flex-direction: column; gap: 8px;">
+                <div id="shiftRowsContainer" style="display: flex; flex-direction: column; gap: 6px;">
                     {% if shift_rows %}
                         {% for sr in shift_rows %}
-                        <div class="shift-row" style="display: flex; gap: 8px; align-items: center;">
+                        <div class="shift-row" style="display: flex; gap: 6px; align-items: center;">
                             <select name="shift_id" {% if is_locked_for_user %}disabled{% endif %}
-                                    style="flex: 1.3; padding: 7px 10px; font-size: 13px; border: 1px solid #94a3b8; border-radius: 4px;">
-                                <option value="">-- Select Shift --</option>
+                                    style="width: 88px; flex: 0 0 auto; padding: 5px 8px; font-size: 12.5px; border: 1px solid #94a3b8; border-radius: 4px;">
+                                <option value="">Shift</option>
                                 {% for s in shifts %}
                                     <option value="{{ s.id }}" {% if sr.shift_id == s.id %}selected{% endif %}>{{ s.name }}</option>
                                 {% endfor %}
                             </select>
                             <input type="number" name="patients_treated" min="0" value="{{ sr.patients_treated }}"
-                                   oninput="recalcShiftTotal()" placeholder="No. treated"
+                                   oninput="recalcShiftTotal()" placeholder="Patients"
                                    {% if is_locked_for_user %}readonly{% endif %}
-                                   style="flex: 1; padding: 7px 10px; font-size: 13px; border: 1px solid #94a3b8; border-radius: 4px;">
+                                   style="width: 95px; flex: 0 0 auto; padding: 5px 8px; font-size: 12.5px; border: 1px solid #94a3b8; border-radius: 4px;">
                             {% if not is_locked_for_user %}
                             <button type="button" onclick="removeRow(this, recalcShiftTotal)"
-                                    style="background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; border-radius: 4px; padding: 6px 10px; cursor: pointer; font-weight: bold;"
+                                    style="background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; border-radius: 4px; padding: 4px 8px; cursor: pointer; font-weight: bold;"
                                     title="Remove shift row">&times;</button>
                             {% endif %}
                         </div>
                         {% endfor %}
                     {% else %}
-                        <div class="shift-row" style="display: flex; gap: 8px; align-items: center;">
+                        <div class="shift-row" style="display: flex; gap: 6px; align-items: center;">
                             <select name="shift_id" {% if is_locked_for_user %}disabled{% endif %}
-                                    style="flex: 1.3; padding: 7px 10px; font-size: 13px; border: 1px solid #94a3b8; border-radius: 4px;">
-                                <option value="">-- Select Shift --</option>
+                                    style="width: 88px; flex: 0 0 auto; padding: 5px 8px; font-size: 12.5px; border: 1px solid #94a3b8; border-radius: 4px;">
+                                <option value="">Shift</option>
                                 {% for s in shifts %}
                                     <option value="{{ s.id }}" {% if forloop.first %}selected{% endif %}>{{ s.name }}</option>
                                 {% endfor %}
                             </select>
                             <input type="number" name="patients_treated" min="0" value=""
-                                   oninput="recalcShiftTotal()" placeholder="No. of patients treated"
+                                   oninput="recalcShiftTotal()" placeholder="Patients"
                                    {% if is_locked_for_user %}readonly{% endif %}
-                                   style="flex: 1; padding: 7px 10px; font-size: 13px; border: 1px solid #94a3b8; border-radius: 4px;">
+                                   style="width: 95px; flex: 0 0 auto; padding: 5px 8px; font-size: 12.5px; border: 1px solid #94a3b8; border-radius: 4px;">
                             {% if not is_locked_for_user %}
                             <button type="button" onclick="removeRow(this, recalcShiftTotal)"
-                                    style="background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; border-radius: 4px; padding: 6px 10px; cursor: pointer; font-weight: bold;"
+                                    style="background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; border-radius: 4px; padding: 4px 8px; cursor: pointer; font-weight: bold;"
                                     title="Remove shift row">&times;</button>
                             {% endif %}
                         </div>
@@ -177,65 +177,69 @@
                     <div id="newPatientsContainer" style="display: flex; flex-direction: column; gap: 8px;">
                         {% if new_patient_rows %}
                             {% for p in new_patient_rows %}
-                            <div class="mr-entry-row" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                            <div class="mr-entry-row" style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
                                 <input type="text" name="new_mr_no" value="{{ p.mr_no }}"
-                                       placeholder="Enter MR No."
+                                       placeholder="MR No."
                                        oninput="scheduleMrLookup(this)" onchange="lookupMrNow(this)"
                                        onkeydown="if(event.key==='Enter'){event.preventDefault(); lookupMrNow(this);}"
                                        {% if is_locked_for_user %}readonly{% endif %}
-                                       style="width: 120px; padding: 6px 9px; font-size: 13px; font-family: Consolas, monospace; font-weight: bold; border: 1px solid #94a3b8; border-radius: 4px;">
-                                <div class="mr-confirm-box" style="flex: 1; min-width: 170px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 4px; padding: 5px 9px; font-size: 12px;">
+                                       style="width: 98px; flex: 0 0 auto; padding: 5px 8px; font-size: 12.5px; font-family: Consolas, monospace; font-weight: bold; border: 1px solid #94a3b8; border-radius: 4px;">
+                                <div class="mr-confirm-box" style="flex: 1; min-width: 140px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 4px; padding: 5px 8px; font-size: 12px;">
                                     <strong class="mr-pt-name" style="color: #166534;">{{ p.patient_name|default:"-" }}</strong>
                                     <span class="mr-pt-diag" style="color: #475569; margin-left: 6px;">{{ p.diagnosis|default:"" }}</span>
                                 </div>
                                 <select name="new_shift_id" class="new-shift-sel" {% if is_locked_for_user %}disabled{% endif %}
-                                        style="width: 90px; padding: 5px 6px; font-size: 11px; border: 1px solid #94a3b8; border-radius: 4px;">
-                                    <option value="">Shift...</option>
+                                        style="width: 68px; flex: 0 0 auto; padding: 5px 6px; font-size: 11.5px; border: 1px solid #94a3b8; border-radius: 4px;">
+                                    <option value="">Shift</option>
                                     {% for s in shifts %}
                                         <option value="{{ s.id }}" {% if p.shift_id == s.id %}selected{% endif %}>{{ s.name }}</option>
                                     {% endfor %}
                                 </select>
-                                <input type="hidden" name="new_is_emergency" class="emerg-hidden" value="{% if p.is_emergency %}1{% else %}0{% endif %}">
-                                <label style="display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: #b91c1c; font-weight: 600; cursor: pointer; white-space: nowrap;">
-                                    <input type="checkbox" class="emerg-cb" {% if p.is_emergency %}checked{% endif %}
-                                           {% if is_locked_for_user %}disabled{% endif %}
-                                           onchange="syncEmergHidden(this)">
-                                    Emerg
-                                </label>
+                                <select name="new_slot_type" class="new-slot-sel" {% if is_locked_for_user %}disabled{% endif %}
+                                        onchange="syncSlotTypeHighlight(this)"
+                                        style="width: 148px; flex: 0 0 auto; padding: 5px 6px; font-size: 11.5px; border: 1px solid #94a3b8; border-radius: 4px; background: #ffffff;">
+                                    <option value="" {% if not p.slot_type %}selected{% endif %}>-- Select Slot * --</option>
+                                    <option value="Regular slot" {% if p.slot_type == 'Regular slot' %}selected{% endif %}>Regular slot</option>
+                                    <option value="Emergency/vacant slot" {% if p.slot_type == 'Emergency/vacant slot' %}selected{% endif %}>Emergency/vacant slot</option>
+                                    <option value="Off slot" {% if p.slot_type == 'Off slot' %}selected{% endif %}>Off slot</option>
+                                </select>
                                 {% if not is_locked_for_user %}
                                 <button type="button" onclick="removeRow(this)"
-                                        style="background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; border-radius: 4px; padding: 5px 9px; cursor: pointer; font-weight: bold;"
+                                        style="background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; border-radius: 4px; padding: 4px 8px; cursor: pointer; font-weight: bold;"
                                         title="Remove patient">&times;</button>
                                 {% endif %}
                             </div>
                             {% endfor %}
                         {% else %}
-                            <div class="mr-entry-row" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                            <div class="mr-entry-row" style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
                                 <input type="text" name="new_mr_no" value=""
-                                       placeholder="Enter MR No."
+                                       placeholder="MR No."
                                        oninput="scheduleMrLookup(this)" onchange="lookupMrNow(this)"
                                        onkeydown="if(event.key==='Enter'){event.preventDefault(); lookupMrNow(this);}"
                                        {% if is_locked_for_user %}readonly{% endif %}
-                                       style="width: 120px; padding: 6px 9px; font-size: 13px; font-family: Consolas, monospace; font-weight: bold; border: 1px solid #94a3b8; border-radius: 4px;">
-                                <div class="mr-confirm-box" style="flex: 1; min-width: 170px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 4px; padding: 5px 9px; font-size: 12px; color: #64748b;">
+                                       style="width: 98px; flex: 0 0 auto; padding: 5px 8px; font-size: 12.5px; font-family: Consolas, monospace; font-weight: bold; border: 1px solid #94a3b8; border-radius: 4px;">
+                                <div class="mr-confirm-box" style="flex: 1; min-width: 140px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 4px; padding: 5px 8px; font-size: 12px; color: #64748b;">
                                     <strong class="mr-pt-name">Name &amp; Diagnosis will appear here</strong>
                                     <span class="mr-pt-diag"></span>
                                 </div>
                                 <select name="new_shift_id" class="new-shift-sel" {% if is_locked_for_user %}disabled{% endif %}
-                                        style="width: 90px; padding: 5px 6px; font-size: 11px; border: 1px solid #94a3b8; border-radius: 4px;">
-                                    <option value="">Shift...</option>
+                                        style="width: 68px; flex: 0 0 auto; padding: 5px 6px; font-size: 11.5px; border: 1px solid #94a3b8; border-radius: 4px;">
+                                    <option value="">Shift</option>
                                     {% for s in shifts %}
                                         <option value="{{ s.id }}" {% if forloop.first %}selected{% endif %}>{{ s.name }}</option>
                                     {% endfor %}
                                 </select>
-                                <input type="hidden" name="new_is_emergency" class="emerg-hidden" value="0">
-                                <label style="display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: #b91c1c; font-weight: 600; cursor: pointer; white-space: nowrap;">
-                                    <input type="checkbox" class="emerg-cb" {% if is_locked_for_user %}disabled{% endif %} onchange="syncEmergHidden(this)">
-                                    Emerg
-                                </label>
+                                <select name="new_slot_type" class="new-slot-sel" {% if is_locked_for_user %}disabled{% endif %}
+                                        onchange="syncSlotTypeHighlight(this)"
+                                        style="width: 148px; flex: 0 0 auto; padding: 5px 6px; font-size: 11.5px; border: 1px solid #94a3b8; border-radius: 4px; background: #ffffff;">
+                                    <option value="" selected>-- Select Slot * --</option>
+                                    <option value="Regular slot">Regular slot</option>
+                                    <option value="Emergency/vacant slot">Emergency/vacant slot</option>
+                                    <option value="Off slot">Off slot</option>
+                                </select>
                                 {% if not is_locked_for_user %}
                                 <button type="button" onclick="removeRow(this)"
-                                        style="background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; border-radius: 4px; padding: 5px 9px; cursor: pointer; font-weight: bold;"
+                                        style="background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; border-radius: 4px; padding: 4px 8px; cursor: pointer; font-weight: bold;"
                                         title="Remove patient">&times;</button>
                                 {% endif %}
                             </div>
@@ -331,7 +335,7 @@
 
 <!-- Hidden Shift Options Template for JS cloning -->
 <template id="shiftSelectOptionsTpl">
-    <option value="">-- Select Shift --</option>
+    <option value="">Shift</option>
     {% for s in shifts %}
         <option value="{{ s.id }}">{{ s.name }}</option>
     {% endfor %}
@@ -354,26 +358,26 @@
         var container = document.getElementById('shiftRowsContainer');
         var row = document.createElement('div');
         row.className = 'shift-row';
-        row.style.cssText = 'display: flex; gap: 8px; align-items: center;';
+        row.style.cssText = 'display: flex; gap: 6px; align-items: center;';
 
         var sel = document.createElement('select');
         sel.name = 'shift_id';
-        sel.style.cssText = 'flex: 1.3; padding: 7px 10px; font-size: 13px; border: 1px solid #94a3b8; border-radius: 4px;';
+        sel.style.cssText = 'width: 88px; flex: 0 0 auto; padding: 5px 8px; font-size: 12.5px; border: 1px solid #94a3b8; border-radius: 4px;';
         sel.innerHTML = document.getElementById('shiftSelectOptionsTpl').innerHTML;
 
         var inp = document.createElement('input');
         inp.type = 'number';
         inp.name = 'patients_treated';
         inp.min = '0';
-        inp.placeholder = 'No. of patients treated';
-        inp.style.cssText = 'flex: 1; padding: 7px 10px; font-size: 13px; border: 1px solid #94a3b8; border-radius: 4px;';
+        inp.placeholder = 'Patients';
+        inp.style.cssText = 'width: 95px; flex: 0 0 auto; padding: 5px 8px; font-size: 12.5px; border: 1px solid #94a3b8; border-radius: 4px;';
         inp.oninput = recalcShiftTotal;
 
         var btn = document.createElement('button');
         btn.type = 'button';
         btn.innerHTML = '&times;';
         btn.title = 'Remove shift row';
-        btn.style.cssText = 'background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; border-radius: 4px; padding: 6px 10px; cursor: pointer; font-weight: bold;';
+        btn.style.cssText = 'background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; border-radius: 4px; padding: 4px 8px; cursor: pointer; font-weight: bold;';
         btn.onclick = function() { removeRow(btn, recalcShiftTotal); };
 
         row.appendChild(sel);
@@ -386,27 +390,29 @@
         var container = document.getElementById('newPatientsContainer');
         var row = document.createElement('div');
         row.className = 'mr-entry-row';
-        row.style.cssText = 'display: flex; gap: 8px; align-items: center; flex-wrap: wrap;';
+        row.style.cssText = 'display: flex; gap: 6px; align-items: center; flex-wrap: wrap;';
         row.innerHTML = `
-            <input type="text" name="new_mr_no" value="" placeholder="Enter MR No."
+            <input type="text" name="new_mr_no" value="" placeholder="MR No."
                    oninput="scheduleMrLookup(this)" onchange="lookupMrNow(this)"
                    onkeydown="if(event.key==='Enter'){event.preventDefault(); lookupMrNow(this);}"
-                   style="width: 120px; padding: 6px 9px; font-size: 13px; font-family: Consolas, monospace; font-weight: bold; border: 1px solid #94a3b8; border-radius: 4px;">
-            <div class="mr-confirm-box" style="flex: 1; min-width: 170px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 4px; padding: 5px 9px; font-size: 12px; color: #64748b;">
+                   style="width: 98px; flex: 0 0 auto; padding: 5px 8px; font-size: 12.5px; font-family: Consolas, monospace; font-weight: bold; border: 1px solid #94a3b8; border-radius: 4px;">
+            <div class="mr-confirm-box" style="flex: 1; min-width: 140px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 4px; padding: 5px 8px; font-size: 12px; color: #64748b;">
                 <strong class="mr-pt-name">Name &amp; Diagnosis will appear here</strong>
                 <span class="mr-pt-diag"></span>
             </div>
             <select name="new_shift_id" class="new-shift-sel"
-                    style="width: 90px; padding: 5px 6px; font-size: 11px; border: 1px solid #94a3b8; border-radius: 4px;">
+                    style="width: 68px; flex: 0 0 auto; padding: 5px 6px; font-size: 11.5px; border: 1px solid #94a3b8; border-radius: 4px;">
                 ${document.getElementById('shiftSelectOptionsTpl').innerHTML}
             </select>
-            <input type="hidden" name="new_is_emergency" class="emerg-hidden" value="0">
-            <label style="display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: #b91c1c; font-weight: 600; cursor: pointer; white-space: nowrap;">
-                <input type="checkbox" class="emerg-cb" onchange="syncEmergHidden(this)">
-                Emerg
-            </label>
+            <select name="new_slot_type" class="new-slot-sel" onchange="syncSlotTypeHighlight(this)"
+                    style="width: 148px; flex: 0 0 auto; padding: 5px 6px; font-size: 11.5px; border: 1px solid #94a3b8; border-radius: 4px; background: #ffffff;">
+                <option value="" selected>-- Select Slot * --</option>
+                <option value="Regular slot">Regular slot</option>
+                <option value="Emergency/vacant slot">Emergency/vacant slot</option>
+                <option value="Off slot">Off slot</option>
+            </select>
             <button type="button" onclick="removeRow(this)"
-                    style="background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; border-radius: 4px; padding: 5px 9px; cursor: pointer; font-weight: bold;"
+                    style="background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; border-radius: 4px; padding: 4px 8px; cursor: pointer; font-weight: bold;"
                     title="Remove patient">&times;</button>
         `;
         container.appendChild(row);
@@ -451,23 +457,32 @@
                 box.querySelector('.mr-pt-name').innerText = 'Name & Diagnosis will appear here';
                 box.querySelector('.mr-pt-diag').innerText = '';
             }
-            var cb = row.querySelector('.emerg-cb');
-            var hid = row.querySelector('.emerg-hidden');
-            if (cb) cb.checked = false;
-            if (hid) hid.value = '0';
+            var slotSel = row.querySelector('.new-slot-sel');
+            if (slotSel) {
+                slotSel.value = '';
+                syncSlotTypeHighlight(slotSel);
+            }
         }
         if (typeof afterFn === 'function') afterFn();
     }
 
-    function syncEmergHidden(cb) {
-        var row = cb.closest('.mr-entry-row');
-        if (!row) return;
-        var hid = row.querySelector('.emerg-hidden');
-        if (hid) hid.value = cb.checked ? '1' : '0';
+    function syncSlotTypeHighlight(sel) {
+        if (!sel) return;
+        var row = sel.closest('.mr-entry-row');
+        var mrVal = row ? (row.querySelector('input[name="new_mr_no"]')?.value || '').trim() : '';
+        if (mrVal && !sel.value) {
+            sel.style.borderColor = '#dc2626';
+            sel.style.backgroundColor = '#fef2f2';
+        } else {
+            sel.style.borderColor = '#94a3b8';
+            sel.style.backgroundColor = '#ffffff';
+        }
     }
 
     var lookupTimers = new WeakMap();
     function scheduleMrLookup(inputEl) {
+        var row = inputEl.closest('.mr-entry-row');
+        if (row) syncSlotTypeHighlight(row.querySelector('.new-slot-sel'));
         var prev = lookupTimers.get(inputEl);
         if (prev) clearTimeout(prev);
         lookupTimers.set(inputEl, setTimeout(function() {
@@ -482,6 +497,7 @@
         var box = row.querySelector('.mr-confirm-box');
         var nameEl = row.querySelector('.mr-pt-name');
         var diagEl = row.querySelector('.mr-pt-diag');
+        syncSlotTypeHighlight(row.querySelector('.new-slot-sel'));
 
         if (!mr) {
             box.style.background = '#f8fafc';
@@ -502,12 +518,6 @@
                     nameEl.innerText = data.pt_name;
                     diagEl.innerText = data.diagnosis ? (' — ' + data.diagnosis) : '';
 
-                    var cb = row.querySelector('.emerg-cb');
-                    var hid = row.querySelector('.emerg-hidden');
-                    if (cb && hid && data.is_emergency) {
-                        cb.checked = true;
-                        hid.value = '1';
-                    }
                     var shSel = row.querySelector('.new-shift-sel');
                     if (shSel && data.shift_id) {
                         shSel.value = String(data.shift_id);
@@ -528,6 +538,23 @@
 
     document.addEventListener('DOMContentLoaded', function() {
         recalcShiftTotal();
+        var form = document.getElementById('machineStatsForm');
+        if (form) {
+            form.addEventListener('submit', function(e) {
+                var rows = document.querySelectorAll('#newPatientsContainer .mr-entry-row');
+                for (var i = 0; i < rows.length; i++) {
+                    var mrInp = rows[i].querySelector('input[name="new_mr_no"]');
+                    var slotSel = rows[i].querySelector('select[name="new_slot_type"]');
+                    if (mrInp && slotSel && (mrInp.value || '').trim() !== '' && !slotSel.value) {
+                        e.preventDefault();
+                        syncSlotTypeHighlight(slotSel);
+                        slotSel.focus();
+                        alert('Please select a Slot Type (Regular slot, Emergency/vacant slot, or Off slot) for MR No. ' + mrInp.value.trim() + '.');
+                        return false;
+                    }
+                }
+            });
+        }
     });
 </script>
 {% endblock %}
