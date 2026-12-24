@@ -357,6 +357,7 @@ class BackupConfig(models.Model):
 
     is_enabled = models.BooleanField(default=False, verbose_name="Enable Automated Backup")
     frequency = models.CharField(max_length=30, choices=FREQUENCY_CHOICES, default='daily', verbose_name="Backup Frequency")
+    schedule_time = models.TimeField(default='17:00', verbose_name="Scheduled Export Time (Local)")
     custom_interval_hours = models.PositiveIntegerField(default=24, verbose_name="Custom Interval (Hours)")
     folder_1 = models.CharField(max_length=500, blank=True, default='', verbose_name="Backup Folder 1 (Primary)")
     folder_2 = models.CharField(max_length=500, blank=True, default='', verbose_name="Backup Folder 2 (Secondary)")
@@ -375,7 +376,10 @@ class BackupConfig(models.Model):
         verbose_name_plural = "Automated Backup Configurations"
 
     def __str__(self):
-        return f"Backup Config ({'Active' if self.is_enabled else 'Paused'} — {self.get_frequency_display()})"
+        time_info = ""
+        if self.frequency in ('daily', 'weekly') and self.schedule_time:
+            time_info = f" at {self.schedule_time.strftime('%H:%M')} hrs"
+        return f"Backup Config ({'Active' if self.is_enabled else 'Paused'} — {self.get_frequency_display()}{time_info})"
 
     def get_interval_timedelta(self):
         from datetime import timedelta
@@ -392,21 +396,58 @@ class BackupConfig(models.Model):
         hrs = max(1, int(self.custom_interval_hours or 24))
         return timedelta(hours=hrs)
 
+    def _next_clock_slot(self, now=None):
+        """Returns the next scheduled datetime for daily/weekly schedules in local timezone."""
+        from datetime import datetime, time as dt_time, timedelta
+
+        local_now = timezone.localtime(now or timezone.now())
+        target_t = self.schedule_time or dt_time(17, 0)
+        if isinstance(target_t, str):
+            hh, mm = [int(p) for p in target_t.split(':')[:2]]
+            target_t = dt_time(hh, mm)
+        today_slot = local_now.replace(
+            hour=target_t.hour, minute=target_t.minute, second=0, microsecond=0
+        )
+
+        if not self.last_run_at:
+            if local_now <= today_slot + timedelta(minutes=1):
+                return today_slot
+            return today_slot + timedelta(days=1)
+
+        last_local = timezone.localtime(self.last_run_at)
+        if self.frequency == 'daily':
+            if last_local < today_slot:
+                return today_slot
+            return today_slot + timedelta(days=1)
+
+        # Weekly: 7 days after last run's calendar date at preferred export time
+        next_date = last_local.date() + timedelta(days=7)
+        target_naive = datetime.combine(next_date, target_t)
+        return timezone.make_aware(target_naive, local_now.tzinfo)
+
+    def get_next_run_at(self, now=None):
+        if not self.is_enabled:
+            return None
+        current = now or timezone.now()
+        if self.frequency in ('daily', 'weekly'):
+            return self._next_clock_slot(now=current)
+        if not self.last_run_at:
+            return current
+        return self.last_run_at + self.get_interval_timedelta()
+
     def is_due(self, now=None):
         if not self.is_enabled:
             return False
-        now = now or timezone.now()
+        current = now or timezone.now()
+        if self.frequency in ('daily', 'weekly'):
+            return timezone.localtime(current) >= self._next_clock_slot(now=current)
         if not self.last_run_at:
             return True
-        return (now - self.last_run_at) >= self.get_interval_timedelta()
+        return (current - self.last_run_at) >= self.get_interval_timedelta()
 
     @property
     def next_run_at(self):
-        if not self.is_enabled:
-            return None
-        if not self.last_run_at:
-            return timezone.now()
-        return self.last_run_at + self.get_interval_timedelta()
+        return self.get_next_run_at()
 
     @classmethod
     def get_active(cls):

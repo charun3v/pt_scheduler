@@ -189,7 +189,7 @@ def execute_backup(cfg=None, triggered_by=None, is_auto=False, force_now=None):
 
 
 def _backup_worker_loop():
-    """Background daemon loop checking every 60 seconds if an auto-backup is due."""
+    """Background daemon loop checking every 30 seconds if an auto-backup is due."""
     # Allow Django initialization to settle briefly before first check
     time.sleep(10)
     while True:
@@ -206,7 +206,7 @@ def _backup_worker_loop():
                 close_old_connections()
             except Exception:
                 pass
-        time.sleep(60)
+        time.sleep(30)
 
 
 def start_backup_scheduler():

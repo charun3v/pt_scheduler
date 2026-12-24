@@ -123,7 +123,7 @@
                                 <label for="bkFrequency" style="display: block; font-size: 12px; font-weight: 700; color: #003366; margin-bottom: 4px;">
                                     Backup Frequency: <span style="color: #dc2626;">*</span>
                                 </label>
-                                <select id="bkFrequency" name="frequency" onchange="toggleCustomHoursField()" style="width: 100%; padding: 8px 10px; font-size: 13px; border: 1px solid #707070; border-radius: 4px; background: #ffffff;">
+                                <select id="bkFrequency" name="frequency" onchange="toggleBackupTimingFields()" style="width: 100%; padding: 8px 10px; font-size: 13px; border: 1px solid #707070; border-radius: 4px; background: #ffffff;">
                                     <option value="every_30_min">Every 30 Minutes</option>
                                     <option value="hourly">Every 1 Hour</option>
                                     <option value="every_6_hours">Every 6 Hours</option>
@@ -133,15 +133,20 @@
                                     <option value="custom_hours">Custom Interval (Hours)</option>
                                 </select>
                             </div>
+                            <div id="bkScheduleTimeWrap">
+                                <label for="bkScheduleTime" style="display: block; font-size: 12px; font-weight: 700; color: #003366; margin-bottom: 4px;">
+                                    Export Time (24-hr): <span id="bkScheduleTime24Badge" style="font-weight: 600; color: #0369a1; margin-left: 4px;">17:00 hrs</span>
+                                </label>
+                                <input type="time" id="bkScheduleTime" name="schedule_time" value="17:00" onchange="updateScheduleTimeBadge()" oninput="updateScheduleTimeBadge()" style="width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 13px; border: 1px solid #707070; border-radius: 4px; background: #ffffff;">
+                            </div>
                             <div id="bkCustomHoursWrap" style="display: none;">
                                 <label for="bkCustomHours" style="display: block; font-size: 12px; font-weight: 700; color: #003366; margin-bottom: 4px;">
                                     Custom Interval (Hours):
                                 </label>
                                 <input type="number" id="bkCustomHours" name="custom_interval_hours" min="1" max="8760" value="24" style="width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 13px; border: 1px solid #707070; border-radius: 4px;">
                             </div>
-                            <div id="bkNextRunWrap" style="font-size: 11.5px; color: #475569; padding-bottom: 6px;">
-                                <div><strong>Last Run:</strong> <span id="bkLastRunText">Never</span> (<span id="bkLastStatusText">-</span>)</div>
-                                <div><strong>Next Auto Run:</strong> <span id="bkNextRunText">-</span></div>
+                            <div id="bkNextRunWrap" style="font-size: 11.5px; color: #475569; padding-bottom: 4px; grid-column: span 2;">
+                                <div><strong>Last Run:</strong> <span id="bkLastRunText">Never</span> (<span id="bkLastStatusText">-</span>) &nbsp;|&nbsp; <strong>Next Auto Run:</strong> <span id="bkNextRunText">-</span></div>
                             </div>
                         </div>
                     </div>
@@ -253,23 +258,33 @@ function launchTransferExport(datasetType) {
     }
 }
 
-function toggleCustomHoursField() {
-    var freq = document.getElementById('bkFrequency').value;
-    var wrap = document.getElementById('bkCustomHoursWrap');
-    var nextWrap = document.getElementById('bkNextRunWrap');
-    if (freq === 'custom_hours') {
-        wrap.style.display = 'block';
-        nextWrap.style.gridColumn = 'span 2';
-    } else {
-        wrap.style.display = 'none';
-        nextWrap.style.gridColumn = 'auto';
+function updateScheduleTimeBadge() {
+    var inp = document.getElementById('bkScheduleTime');
+    var badge = document.getElementById('bkScheduleTime24Badge');
+    if (inp && badge) {
+        var val = (inp.value || '17:00').slice(0, 5);
+        badge.textContent = val + ' hrs';
     }
+}
+
+function toggleBackupTimingFields() {
+    var freq = document.getElementById('bkFrequency').value;
+    var timeWrap = document.getElementById('bkScheduleTimeWrap');
+    var customWrap = document.getElementById('bkCustomHoursWrap');
+    var nextWrap = document.getElementById('bkNextRunWrap');
+    var showTime = (freq === 'daily' || freq === 'weekly');
+    var showCustom = (freq === 'custom_hours');
+    if (timeWrap) timeWrap.style.display = showTime ? 'block' : 'none';
+    if (customWrap) customWrap.style.display = showCustom ? 'block' : 'none';
+    if (nextWrap) nextWrap.style.gridColumn = (showTime || showCustom) ? 'span 2' : 'auto';
 }
 
 function _applyBackupConfigUI(cfg) {
     if (!cfg) return;
     document.getElementById('bkIsEnabled').checked = !!cfg.is_enabled;
     document.getElementById('bkFrequency').value = cfg.frequency || 'daily';
+    document.getElementById('bkScheduleTime').value = cfg.schedule_time || '17:00';
+    updateScheduleTimeBadge();
     document.getElementById('bkCustomHours').value = cfg.custom_interval_hours || 24;
     document.getElementById('bkFolder1').value = cfg.folder_1 || '';
     document.getElementById('bkFolder2').value = cfg.folder_2 || '';
@@ -299,9 +314,9 @@ function _applyBackupConfigUI(cfg) {
     var f2 = cfg.folder_2 || 'Not set';
     document.getElementById('dtOverviewBackupSummary').innerHTML =
         '<strong>Folder 1:</strong> <code>' + f1 + '</code> &nbsp;|&nbsp; <strong>Folder 2:</strong> <code>' + f2 + '</code><br>' +
-        '<strong>Last Backup:</strong> ' + (cfg.last_run_at || 'Never') + ' (' + (cfg.last_status || '-') + ')';
+        '<strong>Last Backup:</strong> ' + (cfg.last_run_at || 'Never') + ' (' + (cfg.last_status || '-') + ') &nbsp;|&nbsp; <strong>Next Auto Run:</strong> ' + (cfg.next_run_at || 'Paused');
 
-    toggleCustomHoursField();
+    toggleBackupTimingFields();
 }
 
 function loadBackupConfig() {

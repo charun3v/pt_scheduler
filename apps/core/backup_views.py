@@ -1,4 +1,5 @@
 import os
+from datetime import datetime, time as dt_time
 
 from django.contrib.auth.decorators import login_required
 from django.http import JsonResponse
@@ -14,11 +15,20 @@ def _serialize_backup_config(cfg):
     """Formats BackupConfig instance for JSON API responses."""
     now = timezone.localtime()
     next_run = cfg.next_run_at
+    sched_time = cfg.schedule_time or dt_time(17, 0)
+    if isinstance(sched_time, str):
+        hh, mm = [int(p) for p in sched_time.split(':')[:2]]
+        sched_time = dt_time(hh, mm)
+    sched_time_str = sched_time.strftime('%H:%M')
+    freq_label = cfg.get_frequency_display()
+    if cfg.frequency in ('daily', 'weekly'):
+        freq_label = f"{freq_label} at {sched_time_str} hrs"
     return {
         'is_enabled': cfg.is_enabled,
         'frequency': cfg.frequency,
-        'frequency_display': cfg.get_frequency_display(),
+        'frequency_display': freq_label,
         'frequency_choices': [{'value': val, 'label': lbl} for val, lbl in BackupConfig.FREQUENCY_CHOICES],
+        'schedule_time': sched_time_str,
         'custom_interval_hours': cfg.custom_interval_hours,
         'folder_1': cfg.folder_1,
         'folder_2': cfg.folder_2,
@@ -66,6 +76,20 @@ def backup_config_save_view(request):
     if custom_hours < 1:
         custom_hours = 1
 
+    raw_time = request.POST.get('schedule_time', '').strip()
+    if raw_time:
+        parsed_time = None
+        for fmt in ('%H:%M', '%H%M', '%H:%M:%S'):
+            try:
+                parsed_time = datetime.strptime(raw_time, fmt).time().replace(second=0, microsecond=0)
+                break
+            except ValueError:
+                continue
+        if parsed_time is None:
+            return JsonResponse({'success': False, 'error': f"Invalid Export Time '{raw_time}'. Use HH:MM (e.g. 17:00)."}, status=400)
+    else:
+        parsed_time = cfg.schedule_time or dt_time(17, 0)
+
     folder_1 = request.POST.get('folder_1', '').strip()
     folder_2 = request.POST.get('folder_2', '').strip()
 
@@ -92,6 +116,7 @@ def backup_config_save_view(request):
 
     cfg.is_enabled = is_enabled
     cfg.frequency = frequency
+    cfg.schedule_time = parsed_time
     cfg.custom_interval_hours = custom_hours
     cfg.folder_1 = folder_1
     cfg.folder_2 = folder_2
@@ -102,12 +127,16 @@ def backup_config_save_view(request):
     cfg.updated_by = request.user
     cfg.save()
 
+    freq_desc = cfg.get_frequency_display()
+    if cfg.frequency in ('daily', 'weekly'):
+        freq_desc = f"{freq_desc} at {parsed_time.strftime('%H:%M')} hrs"
+
     AuditLog.objects.create(
         user=request.user,
         action="BACKUP_CONFIG_UPDATED",
         mr_no="SYSTEM_BACKUP",
         details=(
-            f"Admin updated Backup Config: Enabled={is_enabled}, Frequency={cfg.get_frequency_display()}, "
+            f"Admin updated Backup Config: Enabled={is_enabled}, Frequency={freq_desc}, "
             f"Folder1='{folder_1}', Folder2='{folder_2}'."
         ),
         ip_address=request.META.get('REMOTE_ADDR'),
@@ -115,7 +144,7 @@ def backup_config_save_view(request):
 
     return JsonResponse({
         'success': True,
-        'message': f"Backup settings saved ({cfg.get_frequency_display()}, {'Enabled' if is_enabled else 'Paused'}).",
+        'message': f"Backup settings saved ({freq_desc}, {'Enabled' if is_enabled else 'Paused'}).",
         'config': _serialize_backup_config(cfg),
     })
 
