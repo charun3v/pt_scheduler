@@ -641,6 +641,8 @@ def rtt_machine_stats_print_view(request):
         messages.error(request, "Access restricted. Only Chief RTT or Administrators can print machine stats.")
         return redirect('dashboard')
 
+    from apps.reports.print_config_utils import build_print_font_styles
+
     entries = _get_selected_stats_for_print(request)
     cfg = PrintTemplateConfig.get_active()
     grand_total_treated = sum(e.total_patients_treated for e in entries)
@@ -648,6 +650,7 @@ def rtt_machine_stats_print_view(request):
     return render(request, 'scheduler/rtt_machine_stats_print.html', {
         'entries': entries,
         'cfg': cfg,
+        'font_styles': build_print_font_styles(cfg),
         'grand_total_treated': grand_total_treated,
         'printed_at': timezone.now(),
         'printed_by': request.user,
@@ -664,34 +667,44 @@ def rtt_machine_stats_pdf_view(request):
     from reportlab.lib import colors
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
-    from reportlab.lib.units import mm
+    from reportlab.lib.units import cm, mm
     from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
     entries = _get_selected_stats_for_print(request)
     cfg = PrintTemplateConfig.get_active()
     font_reg, font_bold = ensure_calibri_registered()
 
+    from apps.reports.print_config_utils import build_print_font_styles
+    f = build_print_font_styles(cfg)
+
+    m_cm = float(getattr(cfg, 'rtt_margin_cm', 1.4) or 1.4) * cm
+    t_pt = f['rtt_title']['size_pt']
+    s_pt = f['rtt_sub']['size_pt']
+    b_pt = float(getattr(cfg, 'rtt_font_body_pt', 8.5) or 8.5)
+    v_pad = float(getattr(cfg, 'row_vertical_padding_pt', 2.0) or 2.0)
+    h_pad = float(getattr(cfg, 'cell_horizontal_padding_pt', 2.5) or 2.5)
+
     buf = io.BytesIO()
     doc = SimpleDocTemplate(
         buf,
         pagesize=A4,
-        leftMargin=14 * mm,
-        rightMargin=14 * mm,
-        topMargin=14 * mm,
-        bottomMargin=14 * mm,
+        leftMargin=m_cm,
+        rightMargin=m_cm,
+        topMargin=m_cm,
+        bottomMargin=m_cm,
     )
     styles = getSampleStyleSheet()
-    title_style = ParagraphStyle('InstTitle', parent=styles['Normal'], fontName=font_bold, fontSize=13, alignment=1, leading=16)
-    sub_style = ParagraphStyle('SubTitle', parent=styles['Normal'], fontName=font_bold, fontSize=10.5, alignment=1, leading=14)
-    sec_style = ParagraphStyle('SecHdr', parent=styles['Normal'], fontName=font_bold, fontSize=10, textColor=colors.HexColor('#003366'), leading=13)
-    cell_style = ParagraphStyle('CellTxt', parent=styles['Normal'], fontName=font_reg, fontSize=8.5, leading=11)
-    cell_bold = ParagraphStyle('CellBold', parent=styles['Normal'], fontName=font_bold, fontSize=8.5, leading=11)
+    title_style = ParagraphStyle('InstTitle', parent=styles['Normal'], fontName=f['rtt_title']['pdf_font'], fontSize=t_pt, alignment=1, leading=t_pt + 3)
+    sub_style = ParagraphStyle('SubTitle', parent=styles['Normal'], fontName=f['rtt_sub']['pdf_font'], fontSize=s_pt, alignment=1, leading=s_pt + 3)
+    sec_style = ParagraphStyle('SecHdr', parent=styles['Normal'], fontName=font_bold, fontSize=b_pt + 1.5, textColor=colors.HexColor('#003366'), leading=b_pt + 4)
+    cell_style = ParagraphStyle('CellTxt', parent=styles['Normal'], fontName=font_reg, fontSize=b_pt, leading=b_pt + 2.5)
+    cell_bold = ParagraphStyle('CellBold', parent=styles['Normal'], fontName=font_bold, fontSize=b_pt, leading=b_pt + 2.5)
 
     elements = [
         Paragraph(cfg.header_line_1 or 'KIDWAI MEMORIAL INSTITUTE OF ONCOLOGY', title_style),
         Paragraph(cfg.header_line_2 or 'Department of Radiation Oncology', sub_style),
-        Paragraph('Daily Radiotherapy Machine Statistics Report (RTT Log)', sub_style),
-        Spacer(1, 5 * mm),
+        Paragraph(getattr(cfg, 'rtt_stats_header_line_3', 'Daily Radiotherapy Machine Statistics Report (RTT Log)'), sub_style),
+        Spacer(1, 0.5 * cm),
     ]
 
     if not entries:
@@ -725,8 +738,10 @@ def rtt_machine_stats_pdf_view(request):
                 ('BACKGROUND', (0, -1), (-1, -1), colors.HexColor('#f8fafc')),
                 ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#94a3b8')),
                 ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
-                ('TOPPADDING', (0, 0), (-1, -1), 2),
-                ('BOTTOMPADDING', (0, 0), (-1, -1), 2),
+                ('TOPPADDING', (0, 0), (-1, -1), v_pad),
+                ('BOTTOMPADDING', (0, 0), (-1, -1), v_pad),
+                ('LEFTPADDING', (0, 0), (-1, -1), h_pad),
+                ('RIGHTPADDING', (0, 0), (-1, -1), h_pad),
             ]))
             elements.append(t_shifts)
             elements.append(Spacer(1, 2 * mm))
@@ -753,8 +768,10 @@ def rtt_machine_stats_pdf_view(request):
                 t_new.setStyle(TableStyle([
                     ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#e0f2fe')),
                     ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#94a3b8')),
-                    ('TOPPADDING', (0, 0), (-1, -1), 2),
-                    ('BOTTOMPADDING', (0, 0), (-1, -1), 2),
+                    ('TOPPADDING', (0, 0), (-1, -1), v_pad),
+                    ('BOTTOMPADDING', (0, 0), (-1, -1), v_pad),
+                    ('LEFTPADDING', (0, 0), (-1, -1), h_pad),
+                    ('RIGHTPADDING', (0, 0), (-1, -1), h_pad),
                 ]))
                 elements.append(t_new)
                 elements.append(Spacer(1, 2 * mm))
@@ -775,8 +792,10 @@ def rtt_machine_stats_pdf_view(request):
                 t_end.setStyle(TableStyle([
                     ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#dcfce7')),
                     ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#94a3b8')),
-                    ('TOPPADDING', (0, 0), (-1, -1), 2),
-                    ('BOTTOMPADDING', (0, 0), (-1, -1), 2),
+                    ('TOPPADDING', (0, 0), (-1, -1), v_pad),
+                    ('BOTTOMPADDING', (0, 0), (-1, -1), v_pad),
+                    ('LEFTPADDING', (0, 0), (-1, -1), h_pad),
+                    ('RIGHTPADDING', (0, 0), (-1, -1), h_pad),
                 ]))
                 elements.append(t_end)
                 elements.append(Spacer(1, 2 * mm))

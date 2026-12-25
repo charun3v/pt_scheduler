@@ -67,6 +67,9 @@
         <a href="{% url 'dashboard' %}" class="action-ribbon-btn">🏠 Dashboard</a>
 
         {% if IS_RTT_OR_CHIEF_RTT and not IS_ADMIN_OR_SUBADMIN %}
+            {% if CAN_REGISTER_PATIENT %}
+            <a href="{% url 'patient_register' %}" class="action-ribbon-btn btn-highlight">➕ Register Patient</a>
+            {% endif %}
             <a href="{% url 'rtt_patient_list' %}" class="action-ribbon-btn btn-highlight">📋 Patient List</a>
             <a href="{% url 'rtt_enter_machine_stats' %}" class="action-ribbon-btn" style="background: #ecfdf5; color: #047857; border-color: #10b981; font-weight: bold;">📊 Enter Machine Stats</a>
             {% if CAN_APPROVE_MACHINE_STATS %}
@@ -76,7 +79,9 @@
             {% endif %}
             <a href="{% url 'patient_search' %}" class="action-ribbon-btn">🔍 Search Patients</a>
         {% else %}
+            {% if CAN_REGISTER_PATIENT %}
             <a href="{% url 'patient_register' %}" class="action-ribbon-btn btn-highlight">➕ Register Patient</a>
+            {% endif %}
             <a href="{% url 'patient_search' %}" class="action-ribbon-btn">🔍 Search Patients</a>
             {% if CAN_VIEW_PENDING_PATIENTS %}
             <a href="{% url 'unscheduled_patients' %}" class="action-ribbon-btn">⏳ Unscheduled Queue</a>

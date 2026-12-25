@@ -2687,24 +2687,8 @@ def to_title_case_doctor(name_str):
     return ' '.join(formatted)
 
 
-@login_required
-def brachy_ot_list_print_view(request):
-    """
-    Renders browser-optimised HTML print view of the Brachytherapy OT List.
-    Sample design:
-      - Printed as two lists (top and bottom) on an A4 paper with a cutting divider line.
-      - Institution header:
-          Line 1: KIDWAI MEMORIAL INSTITUTE OF ONCOLOGY, BANGALORE.
-          Line 2: DEPARTMENT OF RADIATION ONCOLOGY UNIT-III (or dynamically selected Unit)
-          Line 3: OT LIST AS ON DD/MM/YYYY
-      - Table columns:
-          Sl. No | NAME | IP NO | DIAGNOSIS | PROCEDURE | ANAESTHESIA | CONSULTANT
-      - Inline editable template: user can edit any cell or header before printing.
-      - Real-time bidirectional synchronization between top and bottom halves.
-      - Footer:
-          Left: COPY TO (1-The Prof. & HOD., Radiation Physics, 2. THE PROF & HOD RADIATION PHYSICS, 3.S/N. Brachytherapy, 4.Office copy)
-          Right: Signing Authority and Designation (similar designs as EBRT list).
-    """
+def _build_brachy_ot_list_context(request):
+    """Builds shared context & formatted OT rows for Brachytherapy OT List HTML & PDF views."""
     date_str = request.GET.get('date', '').strip()
     today = timezone.localdate()
     target_date = today
@@ -2800,10 +2784,12 @@ def brachy_ot_list_print_view(request):
             'sl_no': idx,
             'id': a.id,
             'patient_name': pt_name,
+            'name': pt_name,
             'ip_no': ip_no,
             'diagnosis': diagnosis,
             'procedure': procedure_disp,
             'anaesthesia': anaesthesia_disp,
+            'anesthesia': anaesthesia_disp,
             'consultant': consultant_disp,
             'unit': a.patient.unit or 'III',
         })
@@ -2821,7 +2807,9 @@ def brachy_ot_list_print_view(request):
     consultant_options = [to_title_case_doctor(opt) for opt in raw_consultant_options]
     designations = list(Designation.objects.filter(is_active=True).order_by('display_order', 'name'))
 
-    context = {
+    from apps.reports.print_config_utils import build_print_font_styles
+
+    return {
         'target_date': target_date,
         'target_date_iso': target_date.isoformat(),
         'target_date_formatted': target_date_formatted,
@@ -2838,8 +2826,39 @@ def brachy_ot_list_print_view(request):
         'rows': rows,
         'count': len(rows),
         'config': config,
+        'font_styles': build_print_font_styles(config),
     }
+
+
+@login_required
+def brachy_ot_list_print_view(request):
+    """
+    Renders browser-optimised HTML print view of the Brachytherapy OT List (2x Half-A4).
+    """
+    context = _build_brachy_ot_list_context(request)
     return render(request, 'scheduler/brachy_ot_list_print.html', context)
+
+
+@login_required
+def brachy_ot_list_pdf_view(request):
+    """Streams official 2x Half-A4 Brachytherapy OT List PDF matching PrintTemplateConfig."""
+    from apps.reports.print_config_utils import generate_brachy_ot_pdf
+    ctx = _build_brachy_ot_list_context(request)
+    pdf_bytes = generate_brachy_ot_pdf(
+        ctx['target_date_formatted'],
+        ctx['header_line_1'],
+        ctx['header_line_2'],
+        ctx['header_line_3'],
+        ctx['copy_to_text'],
+        ctx['signing_authority'],
+        ctx['designation'],
+        ctx['department_line'],
+        ctx['rows'],
+        ctx['config'],
+    )
+    resp = HttpResponse(pdf_bytes, content_type='application/pdf')
+    resp['Content-Disposition'] = f'inline; filename="KMIO_Brachy_OT_List_{ctx["target_date_iso"]}.pdf"'
+    return resp
 
 
 # ==============================================================================

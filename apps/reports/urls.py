@@ -20,5 +20,6 @@ urlpatterns = [
     path('print-emergency-schedule/', views.print_emergency_schedule_view, name='print_emergency_schedule'),
     path('print-emergency-schedule/pdf/', views.print_emergency_schedule_pdf_view, name='print_emergency_schedule_pdf'),
     path('print-template-settings/', views.print_template_settings_view, name='print_template_settings'),
+    path('print-template-settings/sample-pdf/', views.print_template_sample_pdf_view, name='print_template_sample_pdf'),
     path('audit-logs/', views.audit_log_report_view, name='audit_log_report'),
 ]

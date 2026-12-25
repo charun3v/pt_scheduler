@@ -9,17 +9,18 @@
         .btn { padding: 6px 14px; font-size: 13px; border: 1px solid #003366; background: #003366; color: #fff; border-radius: 4px; cursor: pointer; text-decoration: none; font-weight: bold; }
         .btn-sec { background: #fff; color: #003366; }
         .inst-hdr { text-align: center; border-bottom: 2px solid #003366; padding-bottom: 8px; margin-bottom: 14px; }
-        .inst-hdr h1 { margin: 0; font-size: 17px; }
-        .inst-hdr h2 { margin: 2px 0; font-size: 14px; font-weight: 600; }
-        .inst-hdr h3 { margin: 2px 0 0 0; font-size: 13px; color: #003366; }
+        .inst-hdr h1 { margin: 0; font-family: {{ font_styles.rtt_title.css_family|safe }}; font-size: {{ font_styles.rtt_title.size_pt }}pt; font-weight: {{ font_styles.rtt_title.weight_css }}; font-style: {{ font_styles.rtt_title.style_css }}; }
+        .inst-hdr h2 { margin: 2px 0; font-family: {{ font_styles.rtt_sub.css_family|safe }}; font-size: {{ font_styles.rtt_sub.size_pt }}pt; font-weight: {{ font_styles.rtt_sub.weight_css }}; font-style: {{ font_styles.rtt_sub.style_css }}; }
+        .inst-hdr h3 { margin: 2px 0 0 0; font-family: {{ font_styles.rtt_sub.css_family|safe }}; font-size: {{ font_styles.rtt_sub.size_pt }}pt; font-weight: {{ font_styles.rtt_sub.weight_css }}; font-style: {{ font_styles.rtt_sub.style_css }}; color: #003366; }
         .entry-card { border: 1px solid #94a3b8; border-radius: 4px; padding: 10px 12px; margin-bottom: 14px; page-break-inside: avoid; }
         .entry-top { display: flex; justify-content: space-between; border-bottom: 1px solid #cbd5e1; padding-bottom: 5px; margin-bottom: 8px; font-weight: bold; }
-        table { width: 100%; border-collapse: collapse; margin-bottom: 8px; font-size: 12px; }
-        th, td { border: 1px solid #cbd5e1; padding: 4px 8px; text-align: left; }
+        table { width: 100%; border-collapse: collapse; margin-bottom: 8px; font-size: {{ cfg.rtt_font_body_pt|default:'8.5' }}pt; }
+        th, td { border: 1px solid #cbd5e1; padding: {{ cfg.row_vertical_padding_pt|default:'2' }}pt {{ cfg.cell_horizontal_padding_pt|default:'2.5' }}pt; text-align: left; }
         th { background: #f1f5f9; }
         @media print {
             .no-print { display: none !important; }
-            body { margin: 10mm; }
+            @page { size: A4 portrait; margin: {{ cfg.rtt_margin_cm|default:'1.4' }}cm; }
+            body { margin: 0; }
         }
     </style>
 </head>
@@ -37,7 +38,7 @@
     <div class="inst-hdr">
         <h1>{{ cfg.header_line_1 }}</h1>
         <h2>{{ cfg.header_line_2 }}</h2>
-        <h3>Daily Radiotherapy Machine Statistics Report (RTT Log)</h3>
+        <h3>{{ cfg.rtt_stats_header_line_3|default:"Daily Radiotherapy Machine Statistics Report (RTT Log)" }}</h3>
     </div>
 
     {% for stat in entries %}

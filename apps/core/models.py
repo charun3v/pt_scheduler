@@ -262,8 +262,204 @@ class PrintTemplateConfig(models.Model):
         verbose_name="Brachy OT Department Line"
     )
 
-    page_margin_cm = models.FloatField(default=2.5, help_text="Page margin in centimeters (A4 paper)")
-    row_vertical_padding_pt = models.FloatField(default=1.6, help_text="Cell vertical padding points (compact)")
+    # RTT Machine Stats Printout Title
+    rtt_stats_header_line_3 = models.CharField(
+        max_length=255,
+        default="Daily Radiotherapy Machine Statistics Report (RTT Log)",
+        verbose_name="RTT Machine Stats Document Title"
+    )
+
+    # Page Margins (cm)
+    page_margin_cm = models.FloatField(default=2.5, verbose_name="Top Margin (cm)", help_text="Top page margin in centimeters (A4 paper)")
+    page_margin_bottom_cm = models.FloatField(default=2.5, verbose_name="Bottom Margin (cm)")
+    page_margin_left_cm = models.FloatField(default=2.0, verbose_name="Left Margin (cm)")
+    page_margin_right_cm = models.FloatField(default=2.0, verbose_name="Right Margin (cm)")
+
+    # Brachy & RTT Margins (cm)
+    brachy_margin_tb_cm = models.FloatField(default=0.6, verbose_name="Brachy OT Top/Bottom Margin (cm)")
+    brachy_margin_lr_cm = models.FloatField(default=1.0, verbose_name="Brachy OT Left/Right Margin (cm)")
+    rtt_margin_cm = models.FloatField(default=1.4, verbose_name="RTT Stats Page Margin (cm)")
+
+    # Table Padding & Footer Offset
+    row_vertical_padding_pt = models.FloatField(default=2.0, verbose_name="Table Vertical Padding (pt)", help_text="Cell vertical padding in points")
+    cell_horizontal_padding_pt = models.FloatField(default=2.5, verbose_name="Table Horizontal Padding (pt)", help_text="Cell left/right padding in points")
+    footer_bottom_cm = models.FloatField(default=1.4, verbose_name="Footer Bottom Offset (cm)")
+
+    # Typography & Leading (pt)
+    font_title_pt = models.FloatField(default=11.0, verbose_name="Institute Title Size (pt)")
+    leading_title_pt = models.FloatField(default=13.0, verbose_name="Institute Title Leading (pt)")
+    font_dept_pt = models.FloatField(default=10.0, verbose_name="Department Size (pt)")
+    leading_dept_pt = models.FloatField(default=12.0, verbose_name="Department Leading (pt)")
+    font_subtitle_pt = models.FloatField(default=8.5, verbose_name="Document Subtitle Size (pt)")
+    leading_subtitle_pt = models.FloatField(default=10.0, verbose_name="Document Subtitle Leading (pt)")
+    font_ref_date_pt = models.FloatField(default=8.5, verbose_name="Ref / Date Size (pt)")
+    leading_ref_date_pt = models.FloatField(default=10.0, verbose_name="Ref / Date Leading (pt)")
+    font_machine_box_pt = models.FloatField(default=10.0, verbose_name="Machine Box Size (pt)")
+    leading_machine_box_pt = models.FloatField(default=12.0, verbose_name="Machine Box Leading (pt)")
+    font_intro_pt = models.FloatField(default=7.0, verbose_name="Intro Paragraph Size (pt)")
+    leading_intro_pt = models.FloatField(default=9.5, verbose_name="Intro Paragraph Leading (pt)")
+    font_section_title_pt = models.FloatField(default=10.0, verbose_name="Section Title Size (pt)")
+    leading_section_title_pt = models.FloatField(default=12.0, verbose_name="Section Title Leading (pt)")
+    font_table_header_pt = models.FloatField(default=9.0, verbose_name="Table Header Size (pt)")
+    leading_table_header_pt = models.FloatField(default=9.0, verbose_name="Table Header Leading (pt)")
+    font_table_body_pt = models.FloatField(default=8.0, verbose_name="Table Body Size (pt)")
+    leading_table_body_pt = models.FloatField(default=8.0, verbose_name="Table Body Leading (pt)")
+    font_notes_title_pt = models.FloatField(default=8.0, verbose_name="Notes Heading Size (pt)")
+    font_notes_body_pt = models.FloatField(default=7.0, verbose_name="Notes Body Size (pt)")
+    leading_notes_pt = models.FloatField(default=8.0, verbose_name="Notes Leading (pt)")
+    font_copy_title_pt = models.FloatField(default=7.0, verbose_name="Copy-To Heading Size (pt)")
+    font_copy_body_pt = models.FloatField(default=6.5, verbose_name="Copy-To Body Size (pt)")
+    leading_copy_pt = models.FloatField(default=8.5, verbose_name="Copy-To Leading (pt)")
+    font_sig_name_pt = models.FloatField(default=9.5, verbose_name="Signing Authority Name Size (pt)")
+    font_sig_desig_pt = models.FloatField(default=8.0, verbose_name="Designation Size (pt)")
+    font_sig_dept_pt = models.FloatField(default=8.0, verbose_name="Signature Dept Size (pt)")
+    font_footer_pt = models.FloatField(default=7.5, verbose_name="Footer Size (pt)")
+
+    # Brachy OT & RTT Typography (pt)
+    brachy_font_header1_pt = models.FloatField(default=12.5, verbose_name="Brachy OT Header 1 Size (pt)")
+    brachy_font_header2_pt = models.FloatField(default=11.0, verbose_name="Brachy OT Header 2 Size (pt)")
+    brachy_font_header3_pt = models.FloatField(default=11.0, verbose_name="Brachy OT Header 3 Size (pt)")
+    brachy_font_th_pt = models.FloatField(default=8.5, verbose_name="Brachy OT Table Header Size (pt)")
+    brachy_font_td_pt = models.FloatField(default=9.0, verbose_name="Brachy OT Table Body Size (pt)")
+    brachy_font_copy_pt = models.FloatField(default=8.0, verbose_name="Brachy OT Copy-To Size (pt)")
+    brachy_font_sig_pt = models.FloatField(default=10.0, verbose_name="Brachy OT Signature Size (pt)")
+    rtt_font_title_pt = models.FloatField(default=13.0, verbose_name="RTT Stats Title Size (pt)")
+    rtt_font_sub_pt = models.FloatField(default=10.5, verbose_name="RTT Stats Subtitle Size (pt)")
+    rtt_font_body_pt = models.FloatField(default=8.5, verbose_name="RTT Stats Table Size (pt)")
+
+    # Per-Element Heading & Free-Text Font Options (Font Name, Bold, Italics)
+    FONT_FAMILY_CHOICES = [
+        ('Helvetica', 'Helvetica'),
+        ('Calibri', 'Calibri'),
+        ('Arial', 'Arial'),
+        ('Times New Roman', 'Times New Roman'),
+        ('Courier', 'Courier New'),
+        ('Georgia', 'Georgia'),
+        ('Verdana', 'Verdana'),
+    ]
+    font_name_ref_date = models.CharField(max_length=40, choices=FONT_FAMILY_CHOICES, default='Helvetica')
+    bold_ref_date = models.BooleanField(default=True)
+    italic_ref_date = models.BooleanField(default=False)
+
+    font_name_title = models.CharField(max_length=40, choices=FONT_FAMILY_CHOICES, default='Helvetica')
+    bold_title = models.BooleanField(default=True)
+    italic_title = models.BooleanField(default=False)
+
+    font_name_dept = models.CharField(max_length=40, choices=FONT_FAMILY_CHOICES, default='Helvetica')
+    bold_dept = models.BooleanField(default=True)
+    italic_dept = models.BooleanField(default=True)
+
+    font_name_subtitle = models.CharField(max_length=40, choices=FONT_FAMILY_CHOICES, default='Helvetica')
+    bold_subtitle = models.BooleanField(default=False)
+    italic_subtitle = models.BooleanField(default=True)
+
+    font_name_intro = models.CharField(max_length=40, choices=FONT_FAMILY_CHOICES, default='Helvetica')
+    bold_intro = models.BooleanField(default=False)
+    italic_intro = models.BooleanField(default=False)
+
+    font_name_section_title = models.CharField(max_length=40, choices=FONT_FAMILY_CHOICES, default='Helvetica')
+    bold_section_title = models.BooleanField(default=True)
+    italic_section_title = models.BooleanField(default=False)
+
+    # Emergency specific heading/free-text fonts
+    font_name_em_subtitle = models.CharField(max_length=40, choices=FONT_FAMILY_CHOICES, default='Helvetica')
+    font_em_subtitle_pt = models.FloatField(default=8.5)
+    bold_em_subtitle = models.BooleanField(default=False)
+    italic_em_subtitle = models.BooleanField(default=True)
+
+    font_name_em_intro = models.CharField(max_length=40, choices=FONT_FAMILY_CHOICES, default='Helvetica')
+    font_em_intro_pt = models.FloatField(default=7.0)
+    bold_em_intro = models.BooleanField(default=False)
+    italic_em_intro = models.BooleanField(default=False)
+
+    font_name_em_section_title = models.CharField(max_length=40, choices=FONT_FAMILY_CHOICES, default='Helvetica')
+    font_em_section_title_pt = models.FloatField(default=10.0)
+    bold_em_section_title = models.BooleanField(default=True)
+    italic_em_section_title = models.BooleanField(default=False)
+
+    # Notes, Copy-To, and Signature font options
+    font_name_notes_title = models.CharField(max_length=40, choices=FONT_FAMILY_CHOICES, default='Helvetica')
+    bold_notes_title = models.BooleanField(default=True)
+    italic_notes_title = models.BooleanField(default=False)
+
+    font_name_notes_body = models.CharField(max_length=40, choices=FONT_FAMILY_CHOICES, default='Helvetica')
+    bold_notes_body = models.BooleanField(default=False)
+    italic_notes_body = models.BooleanField(default=False)
+
+    font_name_copy_title = models.CharField(max_length=40, choices=FONT_FAMILY_CHOICES, default='Helvetica')
+    bold_copy_title = models.BooleanField(default=True)
+    italic_copy_title = models.BooleanField(default=False)
+
+    font_name_copy_body = models.CharField(max_length=40, choices=FONT_FAMILY_CHOICES, default='Helvetica')
+    bold_copy_body = models.BooleanField(default=False)
+    italic_copy_body = models.BooleanField(default=False)
+
+    font_name_sig_name = models.CharField(max_length=40, choices=FONT_FAMILY_CHOICES, default='Helvetica')
+    bold_sig_name = models.BooleanField(default=True)
+    italic_sig_name = models.BooleanField(default=False)
+
+    font_name_sig_desig = models.CharField(max_length=40, choices=FONT_FAMILY_CHOICES, default='Helvetica')
+    bold_sig_desig = models.BooleanField(default=True)
+    italic_sig_desig = models.BooleanField(default=True)
+
+    font_name_sig_dept = models.CharField(max_length=40, choices=FONT_FAMILY_CHOICES, default='Helvetica')
+    bold_sig_dept = models.BooleanField(default=True)
+    italic_sig_dept = models.BooleanField(default=False)
+
+    # Brachy OT & RTT heading/free-text font options
+    brachy_font_name_header1 = models.CharField(max_length=40, choices=FONT_FAMILY_CHOICES, default='Calibri')
+    brachy_bold_header1 = models.BooleanField(default=True)
+    brachy_italic_header1 = models.BooleanField(default=False)
+
+    brachy_font_name_header2 = models.CharField(max_length=40, choices=FONT_FAMILY_CHOICES, default='Calibri')
+    brachy_bold_header2 = models.BooleanField(default=True)
+    brachy_italic_header2 = models.BooleanField(default=False)
+
+    brachy_font_name_header3 = models.CharField(max_length=40, choices=FONT_FAMILY_CHOICES, default='Calibri')
+    brachy_bold_header3 = models.BooleanField(default=True)
+    brachy_italic_header3 = models.BooleanField(default=False)
+
+    brachy_font_name_copy = models.CharField(max_length=40, choices=FONT_FAMILY_CHOICES, default='Calibri')
+    brachy_bold_copy = models.BooleanField(default=False)
+    brachy_italic_copy = models.BooleanField(default=False)
+
+    brachy_font_name_sig = models.CharField(max_length=40, choices=FONT_FAMILY_CHOICES, default='Calibri')
+    brachy_bold_sig = models.BooleanField(default=True)
+    brachy_italic_sig = models.BooleanField(default=False)
+
+    rtt_font_name_title = models.CharField(max_length=40, choices=FONT_FAMILY_CHOICES, default='Calibri')
+    rtt_bold_title = models.BooleanField(default=True)
+    rtt_italic_title = models.BooleanField(default=False)
+
+    rtt_font_name_sub = models.CharField(max_length=40, choices=FONT_FAMILY_CHOICES, default='Calibri')
+    rtt_bold_sub = models.BooleanField(default=True)
+    rtt_italic_sub = models.BooleanField(default=False)
+
+    # Date Format, Column Max Characters & Key Widths (pt)
+    DATE_FORMAT_CHOICES = [
+        ('%d.%m.%y', 'dd.mm.yy (25.12.26)'),
+        ('%d-%m-%y', 'dd-mm-yy (25-12-26)'),
+        ('%d/%m/%y', 'dd/mm/yy (25/12/26)'),
+        ('%d-%m-%Y', 'dd-mm-yyyy (25-12-2026)'),
+        ('%d-%b-%y', 'dd-Mon-yy (25-Dec-26)'),
+    ]
+    table_date_format = models.CharField(max_length=20, choices=DATE_FORMAT_CHOICES, default='%d.%m.%y', verbose_name="Table Date Format")
+    col_max_chars_patient = models.PositiveIntegerField(default=18, verbose_name="Patient Name Max Chars")
+    col_max_chars_diagnosis = models.PositiveIntegerField(default=15, verbose_name="Diagnosis Max Chars")
+    col_max_chars_consultant = models.PositiveIntegerField(default=13, verbose_name="Primary Consultant Max Chars")
+    col_max_chars_jr = models.PositiveIntegerField(default=18, verbose_name="Jr. Resident Max Chars")
+
+    col_width_date_pt = models.FloatField(default=39.0, verbose_name="Date Column Width (pt)")
+    col_width_shift_pt = models.FloatField(default=25.0, verbose_name="Shift Column Width (pt)")
+    col_width_hospital_pt = models.FloatField(default=52.0, verbose_name="Hospital No Column Width (pt)")
+    col_width_rt_pt = models.FloatField(default=31.0, verbose_name="RT No Column Width (pt)")
+    col_width_patient_pt = models.FloatField(default=76.0, verbose_name="Patient Name Column Width (pt)")
+    col_width_phone_pt = models.FloatField(default=47.0, verbose_name="Phone No Column Width (pt)")
+    col_width_diagnosis_pt = models.FloatField(default=62.0, verbose_name="Diagnosis Column Width (pt)")
+    col_width_star_pt = models.FloatField(default=22.0, verbose_name="Special Tech (★) Column Width (pt)")
+    col_width_consultant_pt = models.FloatField(default=56.0, verbose_name="Primary Consultant Column Width (pt)")
+    col_width_jr_pt = models.FloatField(default=71.5, verbose_name="Jr. Resident Column Width (pt)")
+    col_width_machine_pt = models.FloatField(default=82.0, verbose_name="Machine Column Width (Emergency) (pt)")
 
     updated_at = models.DateTimeField(auto_now=True)
 

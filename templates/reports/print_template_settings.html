@@ -33,7 +33,7 @@
                 <span>Select Print Template to View & Configure:</span>
             </div>
 
-            <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px;">
+            <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;">
                 <!-- Template 1: Regular Scheduler -->
                 <div id="cardRegular" onclick="switchPrintTemplate('regular', event)"
                      style="padding: 14px 18px; border-radius: 8px; border: 2px solid {% if active_template == 'regular' %}#003366{% else %}#cbd5e1{% endif %}; background: {% if active_template == 'regular' %}#eff6ff{% else %}#ffffff{% endif %}; cursor: pointer; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 1px 4px rgba(0,0,0,0.06); transition: all 0.15s ease;">
@@ -99,11 +99,33 @@
                         </span>
                     </div>
                 </div>
+
+                <!-- Template 4: RTT Machine Stats Report -->
+                <div id="cardRttStats" onclick="switchPrintTemplate('rtt_stats', event)"
+                     style="padding: 14px 16px; border-radius: 8px; border: 2px solid {% if active_template == 'rtt_stats' %}#0f766e{% else %}#cbd5e1{% endif %}; background: {% if active_template == 'rtt_stats' %}#f0fdfa{% else %}#ffffff{% endif %}; cursor: pointer; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 1px 4px rgba(0,0,0,0.06); transition: all 0.15s ease;">
+                    <div style="display: flex; align-items: center; gap: 10px;">
+                        <span style="font-size: 26px;">📊</span>
+                        <div>
+                            <div style="font-weight: 800; font-size: 13.5px; color: #0f766e;">RTT Machine Stats</div>
+                            <div style="font-size: 11px; color: #475569; margin-top: 2px;">
+                                Daily Shift Stats &amp; New/Ended Patients Report
+                            </div>
+                            <div style="margin-top: 4px; font-size: 10px; color: #0d9488; font-weight: bold;">
+                                Chief RTT Print &amp; PDF export layout
+                            </div>
+                        </div>
+                    </div>
+                    <div>
+                        <span id="badgeRttStats" style="display: inline-block; font-size: 11px; padding: 4px 10px; border-radius: 4px; font-weight: bold; {% if active_template == 'rtt_stats' %}background: #0f766e; color: #ffffff;{% else %}background: #e2e8f0; color: #475569;{% endif %}">
+                            {% if active_template == 'rtt_stats' %}✓ Active Template{% else %}Click to Configure{% endif %}
+                        </span>
+                    </div>
+                </div>
             </div>
         </div>
 
         <!-- ============================================================== -->
-        <!-- ACTIVE TEMPLATE ACTION & TEST BANNERS -->
+        <!-- ACTIVE TEMPLATE ACTION & SAMPLE PREVIEW PDF BANNERS -->
         <!-- ============================================================== -->
         <!-- Regular Template Banner -->
         <div id="bannerRegular" style="display: {% if active_template == 'regular' %}flex{% else %}none{% endif %}; justify-content: space-between; align-items: center; background: #e0f2fe; border: 1px solid #7dd3fc; padding: 10px 16px; border-radius: 6px; margin-bottom: 20px; flex-wrap: wrap; gap: 10px;">
@@ -114,13 +136,17 @@
                     <div style="font-size: 11px; color: #075985;">Controls printouts triggered from the Treatment Schedule Worksheet (/reports/print-schedule/)</div>
                 </div>
             </div>
-            <div style="display: flex; gap: 8px; align-items: center;">
+            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                <button type="button" onclick="openSamplePreviewPdf('regular')"
+                        class="action-ribbon-btn" style="background: #047857; color: #fff; border-color: #065f46; font-weight: bold; font-size: 11px; padding: 5px 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;" title="Generate instant Sample PDF using current form settings (even before saving)">
+                    🧾 Sample Preview PDF
+                </button>
                 <a href="{% url 'print_treatment_schedule' %}?modality=Teletherapy" target="_blank"
                    class="action-ribbon-btn" style="background: #0284c7; color: #fff; border-color: #0369a1; font-weight: bold; font-size: 11px; padding: 5px 12px; display: inline-flex; align-items: center; gap: 4px;" title="Open live browser print sheet in new tab">
                     👁️ Preview Regular Printout
                 </a>
                 <a href="{% url 'print_treatment_schedule_pdf' %}?modality=Teletherapy" target="_blank"
-                   class="action-ribbon-btn" style="background: #003366; color: #fff; border-color: #002244; font-weight: bold; font-size: 11px; padding: 5px 12px; display: inline-flex; align-items: center; gap: 4px;" title="Download sample vector PDF in new tab">
+                   class="action-ribbon-btn" style="background: #003366; color: #fff; border-color: #002244; font-weight: bold; font-size: 11px; padding: 5px 12px; display: inline-flex; align-items: center; gap: 4px;" title="Download saved live PDF in new tab">
                     📄 Download Test PDF
                 </a>
             </div>
@@ -135,13 +161,17 @@
                     <div style="font-size: 11px; color: #7f1d1d;">Controls printouts triggered from Emergency / Vacant Slot Queue (/reports/print-emergency-schedule/)</div>
                 </div>
             </div>
-            <div style="display: flex; gap: 8px; align-items: center;">
+            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                <button type="button" onclick="openSamplePreviewPdf('emergency')"
+                        class="action-ribbon-btn" style="background: #047857; color: #fff; border-color: #065f46; font-weight: bold; font-size: 11px; padding: 5px 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;" title="Generate instant Sample Emergency PDF using current form settings">
+                    🧾 Sample Preview PDF
+                </button>
                 <a href="{% url 'print_emergency_schedule' %}?machines=all&modality=Teletherapy" target="_blank"
                    class="action-ribbon-btn" style="background: #0284c7; color: #fff; border-color: #0369a1; font-weight: bold; font-size: 11px; padding: 5px 12px; display: inline-flex; align-items: center; gap: 4px;" title="Open live emergency browser print sheet in new tab">
                     👁️ Preview Emergency Printout
                 </a>
                 <a href="{% url 'print_emergency_schedule_pdf' %}?machines=all&modality=Teletherapy" target="_blank"
-                   class="action-ribbon-btn" style="background: #b91c1c; color: #fff; border-color: #991b1b; font-weight: bold; font-size: 11px; padding: 5px 12px; display: inline-flex; align-items: center; gap: 4px;" title="Download sample emergency vector PDF in new tab">
+                   class="action-ribbon-btn" style="background: #b91c1c; color: #fff; border-color: #991b1b; font-weight: bold; font-size: 11px; padding: 5px 12px; display: inline-flex; align-items: center; gap: 4px;" title="Download saved live emergency PDF in new tab">
                     📄 Download Test PDF
                 </a>
             </div>
@@ -156,10 +186,43 @@
                     <div style="font-size: 11px; color: #15803d;">Controls printouts triggered from the Brachytherapy Daily List (/scheduler/brachytherapy/daily-list/print/)</div>
                 </div>
             </div>
-            <div style="display: flex; gap: 8px; align-items: center;">
+            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                <button type="button" onclick="openSamplePreviewPdf('brachy')"
+                        class="action-ribbon-btn" style="background: #047857; color: #fff; border-color: #065f46; font-weight: bold; font-size: 11px; padding: 5px 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;" title="Generate instant Sample Brachy OT 2x Half-A4 PDF using current form settings">
+                    🧾 Sample Preview PDF
+                </button>
                 <a href="{% url 'brachy_ot_list_print' %}" target="_blank"
                    class="action-ribbon-btn" style="background: #15803d; color: #fff; border-color: #166534; font-weight: bold; font-size: 11px; padding: 5px 12px; display: inline-flex; align-items: center; gap: 4px;" title="Open live Brachy OT 2x half-A4 print sheet in new tab">
                     👁️ Preview Brachy OT Printout
+                </a>
+                <a href="{% url 'brachy_ot_list_pdf' %}" target="_blank"
+                   class="action-ribbon-btn" style="background: #003366; color: #fff; border-color: #002244; font-weight: bold; font-size: 11px; padding: 5px 12px; display: inline-flex; align-items: center; gap: 4px;" title="Download saved live Brachy OT PDF">
+                    📄 Official PDF
+                </a>
+            </div>
+        </div>
+
+        <!-- RTT Machine Stats Banner -->
+        <div id="bannerRttStats" style="display: {% if active_template == 'rtt_stats' %}flex{% else %}none{% endif %}; justify-content: space-between; align-items: center; background: #ccfbf1; border: 1px solid #5eead4; padding: 10px 16px; border-radius: 6px; margin-bottom: 20px; flex-wrap: wrap; gap: 10px;">
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <span style="font-size: 18px;">📊</span>
+                <div>
+                    <strong style="color: #115e59; font-size: 13px;">Currently Editing: RTT Daily Machine Statistics Report</strong>
+                    <div style="font-size: 11px; color: #0f766e;">Controls printouts &amp; PDF exports from Chief RTT Machine Stats Approvals (/scheduler/rtt/machine-stats/print/)</div>
+                </div>
+            </div>
+            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+                <button type="button" onclick="openSamplePreviewPdf('rtt_stats')"
+                        class="action-ribbon-btn" style="background: #047857; color: #fff; border-color: #065f46; font-weight: bold; font-size: 11px; padding: 5px 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;" title="Generate instant Sample RTT Machine Stats PDF using current form settings">
+                    🧾 Sample Preview PDF
+                </button>
+                <a href="{% url 'rtt_machine_stats_print' %}" target="_blank"
+                   class="action-ribbon-btn" style="background: #0f766e; color: #fff; border-color: #115e59; font-weight: bold; font-size: 11px; padding: 5px 12px; display: inline-flex; align-items: center; gap: 4px;">
+                    👁️ Preview RTT Stats Printout
+                </a>
+                <a href="{% url 'rtt_machine_stats_pdf' %}" target="_blank"
+                   class="action-ribbon-btn" style="background: #003366; color: #fff; border-color: #002244; font-weight: bold; font-size: 11px; padding: 5px 12px; display: inline-flex; align-items: center; gap: 4px;">
+                    📄 Official PDF
                 </a>
             </div>
         </div>
@@ -173,41 +236,51 @@
 
             <!-- SECTION 1: Institutional Header & Outward Tracking -->
             <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 16px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
-                <div style="font-weight: bold; font-size: 13px; color: #003366; margin-bottom: 14px; border-bottom: 2px solid #003366; padding-bottom: 6px; display: flex; align-items: center; gap: 6px;">
-                    <span>🏛️</span>
-                    <span>Institutional Header & Reference Code (Common to all printouts)</span>
+                <div style="font-weight: bold; font-size: 13px; color: #003366; margin-bottom: 14px; border-bottom: 2px solid #003366; padding-bottom: 6px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                    <span style="display: flex; align-items: center; gap: 6px;">
+                        <span>🏛️</span>
+                        <span>Institutional Header &amp; Reference Code (Common to all printouts)</span>
+                    </span>
+                    <span style="display: inline-flex; align-items: center; gap: 5px; font-weight: normal; font-size: 11px; background: #eff6ff; padding: 2px 8px; border-radius: 4px; border: 1px solid #bfdbfe;">
+                        <span style="font-weight: 700; color: #1e3a8a;">Section Font:</span>
+                        <select onchange="applySectionFontFamily('sec1', this.value)" style="font-size: 11px; padding: 1px 4px; border: 1px solid #94a3b8; border-radius: 3px;">
+                            <option value="">-- Set all --</option>
+                            {% for val, lbl in font_choices %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+                        </select>
+                    </span>
                 </div>
 
-                <div style="display: grid; grid-template-columns: 1fr 2fr; gap: 16px; margin-bottom: 14px;">
+                <div style="display: grid; grid-template-columns: 1fr 1.6fr; gap: 16px; margin-bottom: 14px;">
                     <div>
-                        <label style="display: block; font-weight: bold; font-size: 12px; color: #1e293b; margin-bottom: 4px;">
-                            Outward Reference Prefix: *
-                        </label>
+                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 4px;">
+                            <label style="font-weight: bold; font-size: 12px; color: #1e293b;">Outward Ref / Date: *</label>
+                            {% include 'reports/_font_ctrl.html' with spec=font_styles.ref_date fam_name='font_name_ref_date' sz_name='font_ref_date_pt' b_name='bold_ref_date' i_name='italic_ref_date' section_tag='sec1' %}
+                        </div>
                         <input type="text" name="ref_code_prefix" id="input_ref_code_prefix" value="{{ config.ref_code_prefix }}" required
                                onkeyup="updateLivePreview()"
                                style="width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 12px; border: 1px solid #707070; border-radius: 4px; font-family: monospace;">
-                        <span style="font-size: 11px; color: #64748b;">Top-left institutional tracking number format</span>
+                        <span style="font-size: 11px; color: #64748b;">Top-left format (<code>/20___</code> auto-fills current year in PDF &amp; print)</span>
                     </div>
 
                     <div>
-                        <label style="display: block; font-weight: bold; font-size: 12px; color: #1e293b; margin-bottom: 4px;">
-                            Header Line 1 (Institute Name): *
-                        </label>
+                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 4px;">
+                            <label style="font-weight: bold; font-size: 12px; color: #1e293b;">Header Line 1 (Institute Name): *</label>
+                            {% include 'reports/_font_ctrl.html' with spec=font_styles.title fam_name='font_name_title' sz_name='font_title_pt' b_name='bold_title' i_name='italic_title' section_tag='sec1' %}
+                        </div>
                         <input type="text" name="header_line_1" id="input_header_line_1" value="{{ config.header_line_1 }}" required
                                onkeyup="updateLivePreview()"
                                style="width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 12px; border: 1px solid #707070; border-radius: 4px; font-weight: bold;">
                     </div>
                 </div>
 
-                <div style="display: grid; grid-template-columns: 1fr; gap: 16px;">
-                    <div>
-                        <label style="display: block; font-weight: bold; font-size: 12px; color: #1e293b; margin-bottom: 4px;">
-                            Header Line 2 (Department): *
-                        </label>
-                        <input type="text" name="header_line_2" id="input_header_line_2" value="{{ config.header_line_2 }}" required
-                               onkeyup="updateLivePreview()"
-                               style="width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 12px; border: 1px solid #707070; border-radius: 4px;">
+                <div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 4px;">
+                        <label style="font-weight: bold; font-size: 12px; color: #1e293b;">Header Line 2 (Department): *</label>
+                        {% include 'reports/_font_ctrl.html' with spec=font_styles.dept fam_name='font_name_dept' sz_name='font_dept_pt' b_name='bold_dept' i_name='italic_dept' section_tag='sec1' %}
                     </div>
+                    <input type="text" name="header_line_2" id="input_header_line_2" value="{{ config.header_line_2 }}" required
+                           onkeyup="updateLivePreview()"
+                           style="width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 12px; border: 1px solid #707070; border-radius: 4px;">
                 </div>
             </div>
 
@@ -215,15 +288,25 @@
             <!-- SECTION 2A: REGULAR SCHEDULER SPECIFIC TEXTS -->
             <!-- ========================================================== -->
             <div id="sectionRegularFields" style="display: {% if active_template == 'regular' %}block{% else %}none{% endif %}; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 16px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
-                <div style="font-weight: bold; font-size: 13px; color: #003366; margin-bottom: 14px; border-bottom: 2px solid #003366; padding-bottom: 6px; display: flex; align-items: center; gap: 6px;">
-                    <span>📋</span>
-                    <span>Regular Scheduler Specific Texts (Technician Information Sheet)</span>
+                <div style="font-weight: bold; font-size: 13px; color: #003366; margin-bottom: 14px; border-bottom: 2px solid #003366; padding-bottom: 6px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                    <span style="display: flex; align-items: center; gap: 6px;">
+                        <span>📋</span>
+                        <span>Regular Scheduler Specific Texts (Technician Information Sheet)</span>
+                    </span>
+                    <span style="display: inline-flex; align-items: center; gap: 5px; font-weight: normal; font-size: 11px; background: #eff6ff; padding: 2px 8px; border-radius: 4px; border: 1px solid #bfdbfe;">
+                        <span style="font-weight: 700; color: #1e3a8a;">Section Font:</span>
+                        <select onchange="applySectionFontFamily('sec2a', this.value)" style="font-size: 11px; padding: 1px 4px; border: 1px solid #94a3b8; border-radius: 3px;">
+                            <option value="">-- Set all --</option>
+                            {% for val, lbl in font_choices %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+                        </select>
+                    </span>
                 </div>
 
                 <div style="margin-bottom: 14px;">
-                    <label style="display: block; font-weight: bold; font-size: 12px; color: #1e293b; margin-bottom: 4px;">
-                        Document Title (Header Line 3): *
-                    </label>
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 4px;">
+                        <label style="font-weight: bold; font-size: 12px; color: #1e293b;">Document Title (Header Line 3): *</label>
+                        {% include 'reports/_font_ctrl.html' with spec=font_styles.subtitle fam_name='font_name_subtitle' sz_name='font_subtitle_pt' b_name='bold_subtitle' i_name='italic_subtitle' section_tag='sec2a' %}
+                    </div>
                     <input type="text" name="header_line_3" id="input_header_line_3" value="{{ config.header_line_3 }}" required
                            onkeyup="updateLivePreview()"
                            style="width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 12px; border: 1px solid #707070; border-radius: 4px; font-style: italic;">
@@ -231,9 +314,10 @@
                 </div>
 
                 <div style="margin-bottom: 14px;">
-                    <label style="display: block; font-weight: bold; font-size: 12px; color: #1e293b; margin-bottom: 4px;">
-                        Introductory Notice to RTTs: *
-                    </label>
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 4px;">
+                        <label style="font-weight: bold; font-size: 12px; color: #1e293b;">Introductory Notice to RTTs: *</label>
+                        {% include 'reports/_font_ctrl.html' with spec=font_styles.intro fam_name='font_name_intro' sz_name='font_intro_pt' b_name='bold_intro' i_name='italic_intro' section_tag='sec2a' %}
+                    </div>
                     <textarea name="intro_paragraph" id="input_intro_paragraph" rows="3" required
                               onkeyup="updateLivePreview()"
                               style="width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 12px; border: 1px solid #707070; border-radius: 4px; line-height: 1.4;">{{ config.intro_paragraph }}</textarea>
@@ -241,9 +325,10 @@
                 </div>
 
                 <div>
-                    <label style="display: block; font-weight: bold; font-size: 12px; color: #1e293b; margin-bottom: 4px;">
-                        Patient Starts Section Title Format: *
-                    </label>
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 4px;">
+                        <label style="font-weight: bold; font-size: 12px; color: #1e293b;">Patient Starts Section Title Format: *</label>
+                        {% include 'reports/_font_ctrl.html' with spec=font_styles.section_title fam_name='font_name_section_title' sz_name='font_section_title_pt' b_name='bold_section_title' i_name='italic_section_title' section_tag='sec2a' %}
+                    </div>
                     <input type="text" name="table_section_title" id="input_table_section_title" value="{{ config.table_section_title }}" required
                            onkeyup="updateLivePreview()"
                            style="width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 12px; border: 1px solid #707070; border-radius: 4px; font-weight: bold;">
@@ -255,15 +340,25 @@
             <!-- SECTION 2B: EMERGENCY SLOT SPECIFIC TEXTS -->
             <!-- ========================================================== -->
             <div id="sectionEmergencyFields" style="display: {% if active_template == 'emergency' %}block{% else %}none{% endif %}; background: #ffffff; border: 1px solid #fecdd3; border-radius: 6px; padding: 16px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
-                <div style="font-weight: bold; font-size: 13px; color: #b91c1c; margin-bottom: 14px; border-bottom: 2px solid #b91c1c; padding-bottom: 6px; display: flex; align-items: center; gap: 6px;">
-                    <span>🚨</span>
-                    <span>Emergency Slot Specific Texts (Emergency / Vacant Slot Allocation Sheet)</span>
+                <div style="font-weight: bold; font-size: 13px; color: #b91c1c; margin-bottom: 14px; border-bottom: 2px solid #b91c1c; padding-bottom: 6px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                    <span style="display: flex; align-items: center; gap: 6px;">
+                        <span>🚨</span>
+                        <span>Emergency Slot Specific Texts (Emergency / Vacant Slot Allocation Sheet)</span>
+                    </span>
+                    <span style="display: inline-flex; align-items: center; gap: 5px; font-weight: normal; font-size: 11px; background: #fff1f2; padding: 2px 8px; border-radius: 4px; border: 1px solid #fecdd3;">
+                        <span style="font-weight: 700; color: #991b1b;">Section Font:</span>
+                        <select onchange="applySectionFontFamily('sec2b', this.value)" style="font-size: 11px; padding: 1px 4px; border: 1px solid #94a3b8; border-radius: 3px;">
+                            <option value="">-- Set all --</option>
+                            {% for val, lbl in font_choices %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+                        </select>
+                    </span>
                 </div>
 
                 <div style="margin-bottom: 14px;">
-                    <label style="display: block; font-weight: bold; font-size: 12px; color: #b91c1c; margin-bottom: 4px;">
-                        Emergency Document Title (Header Line 3): *
-                    </label>
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 4px;">
+                        <label style="font-weight: bold; font-size: 12px; color: #b91c1c;">Emergency Document Title (Header Line 3): *</label>
+                        {% include 'reports/_font_ctrl.html' with spec=font_styles.em_subtitle fam_name='font_name_em_subtitle' sz_name='font_em_subtitle_pt' b_name='bold_em_subtitle' i_name='italic_em_subtitle' section_tag='sec2b' %}
+                    </div>
                     <input type="text" name="emergency_header_line_3" id="input_emergency_header_line_3" value="{{ config.emergency_header_line_3|default:config.header_line_3 }}" required
                            onkeyup="updateLivePreview()"
                            style="width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 12px; border: 1px solid #707070; border-radius: 4px; font-style: italic;">
@@ -271,9 +366,10 @@
                 </div>
 
                 <div style="margin-bottom: 14px;">
-                    <label style="display: block; font-weight: bold; font-size: 12px; color: #b91c1c; margin-bottom: 4px;">
-                        Emergency Introductory Notice to RTTs: *
-                    </label>
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 4px;">
+                        <label style="font-weight: bold; font-size: 12px; color: #b91c1c;">Emergency Introductory Notice to RTTs: *</label>
+                        {% include 'reports/_font_ctrl.html' with spec=font_styles.em_intro fam_name='font_name_em_intro' sz_name='font_em_intro_pt' b_name='bold_em_intro' i_name='italic_em_intro' section_tag='sec2b' %}
+                    </div>
                     <textarea name="emergency_intro_paragraph" id="input_emergency_intro_paragraph" rows="3" required
                               onkeyup="updateLivePreview()"
                               style="width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 12px; border: 1px solid #707070; border-radius: 4px; line-height: 1.4;">{{ config.emergency_intro_paragraph }}</textarea>
@@ -281,9 +377,10 @@
                 </div>
 
                 <div>
-                    <label style="display: block; font-weight: bold; font-size: 12px; color: #b91c1c; margin-bottom: 4px;">
-                        Emergency Table Section Title Format: *
-                    </label>
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 4px;">
+                        <label style="font-weight: bold; font-size: 12px; color: #b91c1c;">Emergency Table Section Title Format: *</label>
+                        {% include 'reports/_font_ctrl.html' with spec=font_styles.em_section_title fam_name='font_name_em_section_title' sz_name='font_em_section_title_pt' b_name='bold_em_section_title' i_name='italic_em_section_title' section_tag='sec2b' %}
+                    </div>
                     <input type="text" name="emergency_table_title" id="input_emergency_table_title" value="{{ config.emergency_table_title }}" required
                            onkeyup="updateLivePreview()"
                            style="width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 12px; border: 1px solid #707070; border-radius: 4px; font-weight: bold;">
@@ -293,47 +390,64 @@
 
             <!-- SECTION: Brachytherapy OT List Specific Texts -->
             <div id="sectionBrachyFields" style="display: {% if active_template == 'brachy' %}block{% else %}none{% endif %}; background: #ffffff; border: 1px solid #86efac; border-radius: 6px; padding: 16px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
-                <div style="font-weight: bold; font-size: 13px; color: #15803d; margin-bottom: 14px; border-bottom: 2px solid #15803d; padding-bottom: 6px; display: flex; align-items: center; gap: 6px;">
-                    <span>☢️</span>
-                    <span>Brachytherapy OT List Printout Texts (2x Half-A4 Format)</span>
+                <div style="font-weight: bold; font-size: 13px; color: #15803d; margin-bottom: 14px; border-bottom: 2px solid #15803d; padding-bottom: 6px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                    <span style="display: flex; align-items: center; gap: 6px;">
+                        <span>☢️</span>
+                        <span>Brachytherapy OT List Printout Texts (2x Half-A4 Format)</span>
+                    </span>
+                    <span style="display: inline-flex; align-items: center; gap: 5px; font-weight: normal; font-size: 11px; background: #f0fdf4; padding: 2px 8px; border-radius: 4px; border: 1px solid #86efac;">
+                        <span style="font-weight: 700; color: #166534;">Section Font:</span>
+                        <select onchange="applySectionFontFamily('sec2c', this.value)" style="font-size: 11px; padding: 1px 4px; border: 1px solid #94a3b8; border-radius: 3px;">
+                            <option value="">-- Set all --</option>
+                            {% for val, lbl in font_choices %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+                        </select>
+                    </span>
                 </div>
 
                 <div style="margin-bottom: 12px;">
-                    <label style="display: block; font-weight: bold; font-size: 12px; color: #1e293b; margin-bottom: 4px;">
-                        Brachy OT Header Line 1 (Institution Name): *
-                    </label>
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 4px;">
+                        <label style="font-weight: bold; font-size: 12px; color: #1e293b;">Brachy OT Header Line 1 (Institution Name): *</label>
+                        {% include 'reports/_font_ctrl.html' with spec=font_styles.brachy_header1 fam_name='brachy_font_name_header1' sz_name='brachy_font_header1_pt' b_name='brachy_bold_header1' i_name='brachy_italic_header1' section_tag='sec2c' %}
+                    </div>
                     <input type="text" name="brachy_ot_header_line_1" id="input_brachy_ot_header_line_1" value="{{ config.brachy_ot_header_line_1 }}" required oninput="updateLivePreview()"
                            style="width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 12px; border: 1px solid #707070; border-radius: 4px; font-weight: bold;">
                     <span style="font-size: 11px; color: #64748b;">Default: KIDWAI MEMORIAL INSTITUTE OF ONCOLOGY, BANGALORE.</span>
                 </div>
 
                 <div style="margin-bottom: 12px;">
-                    <label style="display: block; font-weight: bold; font-size: 12px; color: #1e293b; margin-bottom: 4px;">
-                        Brachy OT Header Line 2 (Department &amp; Unit): *
-                    </label>
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 4px;">
+                        <label style="font-weight: bold; font-size: 12px; color: #1e293b;">Brachy OT Header Line 2 (Department &amp; Unit): *</label>
+                        {% include 'reports/_font_ctrl.html' with spec=font_styles.brachy_header2 fam_name='brachy_font_name_header2' sz_name='brachy_font_header2_pt' b_name='brachy_bold_header2' i_name='brachy_italic_header2' section_tag='sec2c' %}
+                    </div>
                     <input type="text" name="brachy_ot_header_line_2" id="input_brachy_ot_header_line_2" value="{{ config.brachy_ot_header_line_2 }}" required oninput="updateLivePreview()"
                            style="width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 12px; border: 1px solid #707070; border-radius: 4px; font-weight: bold;">
                     <span style="font-size: 11px; color: #64748b;">Use {unit} to dynamically substitute the selected clinical unit (e.g. UNIT-III)</span>
                 </div>
 
                 <div style="margin-bottom: 12px;">
-                    <label style="display: block; font-weight: bold; font-size: 12px; color: #1e293b; margin-bottom: 4px;">
-                        Brachy OT Header Line 3 (Document Title &amp; Date): *
-                    </label>
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 4px;">
+                        <label style="font-weight: bold; font-size: 12px; color: #1e293b;">Brachy OT Header Line 3 (Document Title &amp; Date): *</label>
+                        {% include 'reports/_font_ctrl.html' with spec=font_styles.brachy_header3 fam_name='brachy_font_name_header3' sz_name='brachy_font_header3_pt' b_name='brachy_bold_header3' i_name='brachy_italic_header3' section_tag='sec2c' %}
+                    </div>
                     <input type="text" name="brachy_ot_header_line_3" id="input_brachy_ot_header_line_3" value="{{ config.brachy_ot_header_line_3 }}" required oninput="updateLivePreview()"
                            style="width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 12px; border: 1px solid #707070; border-radius: 4px; font-weight: bold;">
                     <span style="font-size: 11px; color: #64748b;">Use {date} to dynamically insert the scheduled date (e.g. OT LIST AS ON {date})</span>
                 </div>
 
                 <div style="margin-bottom: 12px;">
-                    <label style="display: block; font-weight: bold; font-size: 12px; color: #1e293b; margin-bottom: 4px;">
-                        Brachy OT Copy To Recipients List (One per line): *
-                    </label>
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 4px;">
+                        <label style="font-weight: bold; font-size: 12px; color: #1e293b;">Brachy OT Copy To Recipients List (One per line): *</label>
+                        {% include 'reports/_font_ctrl.html' with spec=font_styles.brachy_copy fam_name='brachy_font_name_copy' sz_name='brachy_font_copy_pt' b_name='brachy_bold_copy' i_name='brachy_italic_copy' section_tag='sec2c' %}
+                    </div>
                     <textarea name="brachy_ot_copy_to" id="input_brachy_ot_copy_to" rows="4" required oninput="updateLivePreview()"
                               style="width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 12px; border: 1px solid #707070; border-radius: 4px; font-family: monospace;">{{ config.brachy_ot_copy_to }}</textarea>
                     <span style="font-size: 11px; color: #64748b;">Displays in the bottom-left footer of each half-sheet</span>
                 </div>
 
+                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 6px;">
+                    <span style="font-weight: bold; font-size: 12px; color: #1e293b;">Brachy Signature Block Font:</span>
+                    {% include 'reports/_font_ctrl.html' with spec=font_styles.brachy_sig fam_name='brachy_font_name_sig' sz_name='brachy_font_sig_pt' b_name='brachy_bold_sig' i_name='brachy_italic_sig' section_tag='sec2c' %}
+                </div>
                 <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
                     <div>
                         <label style="display: block; font-weight: bold; font-size: 12px; color: #1e293b; margin-bottom: 4px;">
@@ -352,18 +466,46 @@
                 </div>
             </div>
 
+            <!-- SECTION 2D: RTT MACHINE STATS SPECIFIC FIELDS -->
+            <div id="sectionRttStatsFields" style="display: {% if active_template == 'rtt_stats' %}block{% else %}none{% endif %}; background: #ffffff; border: 1px solid #5eead4; border-radius: 6px; padding: 16px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
+                <div style="font-weight: bold; font-size: 13px; color: #0f766e; margin-bottom: 14px; border-bottom: 2px solid #0f766e; padding-bottom: 6px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                    <span style="display: flex; align-items: center; gap: 6px;">
+                        <span>📊</span>
+                        <span>RTT Daily Machine Statistics Report Texts</span>
+                    </span>
+                    <span style="display: inline-flex; align-items: center; gap: 5px; font-weight: normal; font-size: 11px; background: #f0fdfa; padding: 2px 8px; border-radius: 4px; border: 1px solid #5eead4;">
+                        <span style="font-weight: 700; color: #0f766e;">Institute Header Font:</span>
+                        {% include 'reports/_font_ctrl.html' with spec=font_styles.rtt_title fam_name='rtt_font_name_title' sz_name='rtt_font_title_pt' b_name='rtt_bold_title' i_name='rtt_italic_title' section_tag='sec2d' %}
+                    </span>
+                </div>
+                <div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 4px;">
+                        <label style="font-weight: bold; font-size: 12px; color: #1e293b;">RTT Stats Document Title (Header Line 3):</label>
+                        {% include 'reports/_font_ctrl.html' with spec=font_styles.rtt_sub fam_name='rtt_font_name_sub' sz_name='rtt_font_sub_pt' b_name='rtt_bold_sub' i_name='rtt_italic_sub' section_tag='sec2d' %}
+                    </div>
+                    <input type="text" name="rtt_stats_header_line_3" id="input_rtt_stats_header_line_3" value="{{ config.rtt_stats_header_line_3 }}" oninput="updateLivePreview()"
+                           style="width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 12px; border: 1px solid #707070; border-radius: 4px; font-weight: bold;">
+                </div>
+            </div>
+
 
             <!-- SECTION 3: Clinical Notes & Compliance Directives -->
             <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 16px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
-                <div style="font-weight: bold; font-size: 13px; color: #003366; margin-bottom: 14px; border-bottom: 2px solid #003366; padding-bottom: 6px; display: flex; align-items: center; gap: 6px;">
-                    <span>⚠️</span>
-                    <span>Clinical Notes & Compliance Directives ("Please note:")</span>
+                <div style="font-weight: bold; font-size: 13px; color: #003366; margin-bottom: 14px; border-bottom: 2px solid #003366; padding-bottom: 6px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                    <span style="display: flex; align-items: center; gap: 6px;">
+                        <span>⚠️</span>
+                        <span>Clinical Notes &amp; Compliance Directives ("Please note:")</span>
+                    </span>
+                    <span style="display: inline-flex; align-items: center; gap: 6px; font-weight: normal; font-size: 11px;">
+                        {% include 'reports/_font_ctrl.html' with spec=font_styles.notes_title fam_name='font_name_notes_title' sz_name='font_notes_title_pt' b_name='bold_notes_title' i_name='italic_notes_title' label_hint='Heading:' section_tag='sec3' %}
+                    </span>
                 </div>
 
                 <div style="margin-bottom: 14px;">
-                    <label style="display: block; font-weight: bold; font-size: 12px; color: #1e293b; margin-bottom: 4px;">
-                        Important Clinical Note 1 (Consent &amp; Chart Sign-off): *
-                    </label>
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 4px;">
+                        <label style="font-weight: bold; font-size: 12px; color: #1e293b;">Important Clinical Note 1 (Consent &amp; Chart Sign-off): *</label>
+                        {% include 'reports/_font_ctrl.html' with spec=font_styles.notes_body fam_name='font_name_notes_body' sz_name='font_notes_body_pt' b_name='bold_notes_body' i_name='italic_notes_body' label_hint='Notes Body:' section_tag='sec3' %}
+                    </div>
                     <textarea name="note_paragraph_1" id="input_note_paragraph_1" rows="2" required
                               onkeyup="updateLivePreview()"
                               style="width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 12px; border: 1px solid #707070; border-radius: 4px; line-height: 1.4;">{{ config.note_paragraph_1 }}</textarea>
@@ -381,17 +523,30 @@
 
             <!-- SECTION 4: Distribution ("Copy to") & Signing Authority -->
             <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 16px; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
-                <div style="font-weight: bold; font-size: 13px; color: #003366; margin-bottom: 14px; border-bottom: 2px solid #003366; padding-bottom: 6px; display: flex; align-items: center; gap: 6px;">
-                    <span>✍️</span>
-                    <span>Distribution ("Copy to") &amp; Institutional Signing Authority</span>
+                <div style="font-weight: bold; font-size: 13px; color: #003366; margin-bottom: 14px; border-bottom: 2px solid #003366; padding-bottom: 6px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                    <span style="display: flex; align-items: center; gap: 6px;">
+                        <span>✍️</span>
+                        <span>Distribution ("Copy to") &amp; Institutional Signing Authority</span>
+                    </span>
+                    <span style="display: inline-flex; align-items: center; gap: 5px; font-weight: normal; font-size: 11px; background: #eff6ff; padding: 2px 8px; border-radius: 4px; border: 1px solid #bfdbfe;">
+                        <span style="font-weight: 700; color: #1e3a8a;">Section Font:</span>
+                        <select onchange="applySectionFontFamily('sec4', this.value)" style="font-size: 11px; padding: 1px 4px; border: 1px solid #94a3b8; border-radius: 3px;">
+                            <option value="">-- Set all --</option>
+                            {% for val, lbl in font_choices %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+                        </select>
+                    </span>
                 </div>
 
                 <div style="display: grid; grid-template-columns: 1.25fr 1fr; gap: 20px;">
                     <div>
-                        <label style="display: block; font-weight: bold; font-size: 12px; color: #1e293b; margin-bottom: 4px;">
-                            "Copy to:" Recipient List (one per line): *
-                        </label>
-                        <textarea name="copy_to_recipients" id="input_copy_to_recipients" rows="6" required
+                        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 4px;">
+                            <label style="font-weight: bold; font-size: 12px; color: #1e293b;">"Copy to:" Recipient List: *</label>
+                            <div style="display: flex; gap: 4px; flex-wrap: wrap;">
+                                {% include 'reports/_font_ctrl.html' with spec=font_styles.copy_title fam_name='font_name_copy_title' sz_name='font_copy_title_pt' b_name='bold_copy_title' i_name='italic_copy_title' label_hint='Heading:' section_tag='sec4' %}
+                                {% include 'reports/_font_ctrl.html' with spec=font_styles.copy_body fam_name='font_name_copy_body' sz_name='font_copy_body_pt' b_name='bold_copy_body' i_name='italic_copy_body' label_hint='List:' section_tag='sec4' %}
+                            </div>
+                        </div>
+                        <textarea name="copy_to_recipients" id="input_copy_to_recipients" rows="7" required
                                   onkeyup="updateLivePreview()"
                                   style="width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 12px; border: 1px solid #707070; border-radius: 4px; line-height: 1.4; font-family: monospace;">{{ config.copy_to_recipients }}</textarea>
                         <span style="font-size: 11px; color: #64748b;">Each line appears as a separate numbered distribution target</span>
@@ -399,9 +554,10 @@
 
                     <div>
                         <div style="margin-bottom: 12px;">
-                            <label style="display: block; font-weight: bold; font-size: 12px; color: #1e293b; margin-bottom: 4px;">
-                                Default Signing Authority: *
-                            </label>
+                            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 4px;">
+                                <label style="font-weight: bold; font-size: 12px; color: #1e293b;">Default Signing Authority: *</label>
+                                {% include 'reports/_font_ctrl.html' with spec=font_styles.sig_name fam_name='font_name_sig_name' sz_name='font_sig_name_pt' b_name='bold_sig_name' i_name='italic_sig_name' section_tag='sec4' %}
+                            </div>
                             <input type="text" name="default_signing_authority" id="input_default_signing_authority" value="{{ config.default_signing_authority }}" required list="consultantList"
                                    onkeyup="updateLivePreview()"
                                    style="width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 12px; border: 1px solid #707070; border-radius: 4px; font-weight: bold;">
@@ -414,9 +570,10 @@
                         </div>
 
                         <div style="margin-bottom: 12px;">
-                            <label style="display: block; font-weight: bold; font-size: 12px; color: #1e293b; margin-bottom: 4px;">
-                                Default Designation: *
-                            </label>
+                            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 4px;">
+                                <label style="font-weight: bold; font-size: 12px; color: #1e293b;">Default Designation: *</label>
+                                {% include 'reports/_font_ctrl.html' with spec=font_styles.sig_desig fam_name='font_name_sig_desig' sz_name='font_sig_desig_pt' b_name='bold_sig_desig' i_name='italic_sig_desig' section_tag='sec4' %}
+                            </div>
                             <input type="text" name="default_designation" id="input_default_designation" value="{{ config.default_designation }}" required list="designationList"
                                    onkeyup="updateLivePreview()"
                                    style="width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 12px; border: 1px solid #707070; border-radius: 4px; font-style: italic;">
@@ -429,9 +586,10 @@
                         </div>
 
                         <div>
-                            <label style="display: block; font-weight: bold; font-size: 12px; color: #1e293b; margin-bottom: 4px;">
-                                Department Signature Line: *
-                            </label>
+                            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px; margin-bottom: 4px;">
+                                <label style="font-weight: bold; font-size: 12px; color: #1e293b;">Department Signature Line: *</label>
+                                {% include 'reports/_font_ctrl.html' with spec=font_styles.sig_dept fam_name='font_name_sig_dept' sz_name='font_sig_dept_pt' b_name='bold_sig_dept' i_name='italic_sig_dept' section_tag='sec4' %}
+                            </div>
                             <input type="text" name="department_signature_line" id="input_department_signature_line" value="{{ config.department_signature_line }}" required
                                    onkeyup="updateLivePreview()"
                                    style="width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 12px; border: 1px solid #707070; border-radius: 4px; font-weight: bold;">
@@ -441,45 +599,138 @@
                 </div>
             </div>
 
-            <!-- SECTION 5: Layout & Margins -->
+            <!-- SECTION 5: Dynamic Page Margins, Typography, Padding, Date Format & Column Widths -->
             <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 16px; margin-bottom: 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">
-                <div style="font-weight: bold; font-size: 13px; color: #003366; margin-bottom: 14px; border-bottom: 2px solid #003366; padding-bottom: 6px; display: flex; align-items: center; gap: 6px;">
-                    <span>📐</span>
-                    <span>Page Margins &amp; Table Spacing</span>
+                <div style="font-weight: bold; font-size: 13px; color: #003366; margin-bottom: 14px; border-bottom: 2px solid #003366; padding-bottom: 6px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
+                    <span>📐 Page Properties, Margins, Typography, Leading, Padding &amp; Column Widths</span>
+                    <span style="font-size: 11px; color: #475569; font-weight: normal;">Applies dynamically to both Official PDFs &amp; Browser Print Previews</span>
                 </div>
 
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                <!-- 5A: Margins & Cell Padding -->
+                <div style="font-weight: 700; font-size: 12px; color: #0369a1; margin-bottom: 8px;">1. A4 Margins &amp; Table Cell Padding</div>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 16px;">
                     <div>
-                        <label style="display: block; font-weight: bold; font-size: 12px; color: #1e293b; margin-bottom: 4px;">
-                            A4 Page Margins (cm): *
-                        </label>
-                        <input type="number" step="0.1" min="1.0" max="4.0" name="page_margin_cm" value="{{ config.page_margin_cm }}" required
-                               style="width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 12px; border: 1px solid #707070; border-radius: 4px;">
-                        <span style="font-size: 11px; color: #64748b;">All margins (Top, Bottom, Left, Right). Default: 2.5 cm</span>
+                        <label style="display: block; font-weight: bold; font-size: 11.5px; color: #1e293b; margin-bottom: 3px;">Top Margin (cm): *</label>
+                        <input type="number" step="0.1" min="0.5" max="5.0" name="page_margin_cm" id="input_page_margin_cm" value="{{ config.page_margin_cm }}" required oninput="updateLivePreview()" style="width: 100%; box-sizing: border-box; padding: 6px 8px; font-size: 12px; border: 1px solid #707070; border-radius: 4px;">
                     </div>
+                    <div>
+                        <label style="display: block; font-weight: bold; font-size: 11.5px; color: #1e293b; margin-bottom: 3px;">Bottom Margin (cm):</label>
+                        <input type="number" step="0.1" min="0.5" max="5.0" name="page_margin_bottom_cm" id="input_page_margin_bottom_cm" value="{{ config.page_margin_bottom_cm }}" oninput="updateLivePreview()" style="width: 100%; box-sizing: border-box; padding: 6px 8px; font-size: 12px; border: 1px solid #707070; border-radius: 4px;">
+                    </div>
+                    <div>
+                        <label style="display: block; font-weight: bold; font-size: 11.5px; color: #1e293b; margin-bottom: 3px;">Left Margin (cm):</label>
+                        <input type="number" step="0.1" min="0.5" max="5.0" name="page_margin_left_cm" id="input_page_margin_left_cm" value="{{ config.page_margin_left_cm }}" oninput="updateLivePreview()" style="width: 100%; box-sizing: border-box; padding: 6px 8px; font-size: 12px; border: 1px solid #707070; border-radius: 4px;">
+                    </div>
+                    <div>
+                        <label style="display: block; font-weight: bold; font-size: 11.5px; color: #1e293b; margin-bottom: 3px;">Right Margin (cm):</label>
+                        <input type="number" step="0.1" min="0.5" max="5.0" name="page_margin_right_cm" id="input_page_margin_right_cm" value="{{ config.page_margin_right_cm }}" oninput="updateLivePreview()" style="width: 100%; box-sizing: border-box; padding: 6px 8px; font-size: 12px; border: 1px solid #707070; border-radius: 4px;">
+                    </div>
+                    <div>
+                        <label style="display: block; font-weight: bold; font-size: 11.5px; color: #1e293b; margin-bottom: 3px;">Vertical Padding (pt): *</label>
+                        <input type="number" step="0.1" min="0.5" max="8.0" name="row_vertical_padding_pt" id="input_row_vertical_padding_pt" value="{{ config.row_vertical_padding_pt }}" required oninput="updateLivePreview()" style="width: 100%; box-sizing: border-box; padding: 6px 8px; font-size: 12px; border: 1px solid #707070; border-radius: 4px;">
+                    </div>
+                    <div>
+                        <label style="display: block; font-weight: bold; font-size: 11.5px; color: #1e293b; margin-bottom: 3px;">Horizontal Padding (pt):</label>
+                        <input type="number" step="0.1" min="0.5" max="8.0" name="cell_horizontal_padding_pt" id="input_cell_horizontal_padding_pt" value="{{ config.cell_horizontal_padding_pt }}" oninput="updateLivePreview()" style="width: 100%; box-sizing: border-box; padding: 6px 8px; font-size: 12px; border: 1px solid #707070; border-radius: 4px;">
+                    </div>
+                    <div>
+                        <label style="display: block; font-weight: bold; font-size: 11.5px; color: #1e293b; margin-bottom: 3px;">Footer Bottom Offset (cm):</label>
+                        <input type="number" step="0.1" min="0.5" max="3.5" name="footer_bottom_cm" value="{{ config.footer_bottom_cm }}" style="width: 100%; box-sizing: border-box; padding: 6px 8px; font-size: 12px; border: 1px solid #707070; border-radius: 4px;">
+                    </div>
+                </div>
 
+                <!-- 5B: Date Format & Character Limits -->
+                <div style="font-weight: 700; font-size: 12px; color: #0369a1; margin-bottom: 8px; padding-top: 10px; border-top: 1px dashed #cbd5e1;">2. Table Date Format &amp; Column Character Limits (Hard Cutoff, No Wrapping)</div>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 12px; margin-bottom: 16px;">
                     <div>
-                        <label style="display: block; font-weight: bold; font-size: 12px; color: #1e293b; margin-bottom: 4px;">
-                            Table Cell Vertical Padding (pt): *
-                        </label>
-                        <input type="number" step="0.1" min="1.0" max="6.0" name="row_vertical_padding_pt" value="{{ config.row_vertical_padding_pt }}" required
-                               style="width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 12px; border: 1px solid #707070; border-radius: 4px;">
-                        <span style="font-size: 11px; color: #64748b;">Vertical row padding (+0.5mm breathing room). Default: 2.7 pt</span>
+                        <label style="display: block; font-weight: bold; font-size: 11.5px; color: #1e293b; margin-bottom: 3px;">Table Date Format:</label>
+                        <select name="table_date_format" id="input_table_date_format" onchange="updateLivePreview()" style="width: 100%; padding: 6px 8px; font-size: 12px; border: 1px solid #707070; border-radius: 4px;">
+                            {% for fmt_val, fmt_lbl in date_format_choices %}
+                                <option value="{{ fmt_val }}" {% if config.table_date_format == fmt_val %}selected{% endif %}>{{ fmt_lbl }}</option>
+                            {% endfor %}
+                        </select>
                     </div>
+                    <div>
+                        <label style="display: block; font-weight: bold; font-size: 11.5px; color: #1e293b; margin-bottom: 3px;">Patient Name Max Chars:</label>
+                        <input type="number" min="6" max="45" name="col_max_chars_patient" id="input_col_max_chars_patient" value="{{ config.col_max_chars_patient }}" style="width: 100%; box-sizing: border-box; padding: 6px 8px; font-size: 12px; border: 1px solid #707070; border-radius: 4px;">
+                    </div>
+                    <div>
+                        <label style="display: block; font-weight: bold; font-size: 11.5px; color: #1e293b; margin-bottom: 3px;">Diagnosis Max Chars:</label>
+                        <input type="number" min="6" max="45" name="col_max_chars_diagnosis" id="input_col_max_chars_diagnosis" value="{{ config.col_max_chars_diagnosis }}" style="width: 100%; box-sizing: border-box; padding: 6px 8px; font-size: 12px; border: 1px solid #707070; border-radius: 4px;">
+                    </div>
+                    <div>
+                        <label style="display: block; font-weight: bold; font-size: 11.5px; color: #1e293b; margin-bottom: 3px;">Consultant Max Chars:</label>
+                        <input type="number" min="6" max="40" name="col_max_chars_consultant" id="input_col_max_chars_consultant" value="{{ config.col_max_chars_consultant }}" style="width: 100%; box-sizing: border-box; padding: 6px 8px; font-size: 12px; border: 1px solid #707070; border-radius: 4px;">
+                    </div>
+                    <div>
+                        <label style="display: block; font-weight: bold; font-size: 11.5px; color: #1e293b; margin-bottom: 3px;">Jr. Resident Max Chars:</label>
+                        <input type="number" min="6" max="40" name="col_max_chars_jr" id="input_col_max_chars_jr" value="{{ config.col_max_chars_jr }}" style="width: 100%; box-sizing: border-box; padding: 6px 8px; font-size: 12px; border: 1px solid #707070; border-radius: 4px;">
+                    </div>
+                </div>
+
+                <!-- 5C: Line Leadings & Table Typography -->
+                <div style="font-weight: 700; font-size: 12px; color: #0369a1; margin-bottom: 8px; padding-top: 10px; border-top: 1px dashed #cbd5e1;">3. Table Typography, Line Leadings &amp; Badge/Footer Sizes (pt) <span style="font-weight: normal; color: #64748b;">(Heading &amp; free-text font/size/B/I are configured inline in Sections 1&ndash;4 above)</span></div>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 16px;">
+                    <div><label style="display:block;font-size:11px;font-weight:700;">Title Leading (pt):</label><input type="number" step="0.5" name="leading_title_pt" value="{{ config.leading_title_pt }}" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                    <div><label style="display:block;font-size:11px;font-weight:700;">Dept Leading (pt):</label><input type="number" step="0.5" name="leading_dept_pt" value="{{ config.leading_dept_pt }}" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                    <div><label style="display:block;font-size:11px;font-weight:700;">Subtitle Leading (pt):</label><input type="number" step="0.5" name="leading_subtitle_pt" value="{{ config.leading_subtitle_pt }}" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                    <div><label style="display:block;font-size:11px;font-weight:700;">Ref / Date Leading (pt):</label><input type="number" step="0.5" name="leading_ref_date_pt" value="{{ config.leading_ref_date_pt }}" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                    <div><label style="display:block;font-size:11px;font-weight:700;">Machine Box (pt):</label><input type="number" step="0.5" name="font_machine_box_pt" value="{{ config.font_machine_box_pt }}" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                    <div><label style="display:block;font-size:11px;font-weight:700;">Machine Box Leading:</label><input type="number" step="0.5" name="leading_machine_box_pt" value="{{ config.leading_machine_box_pt }}" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                    <div><label style="display:block;font-size:11px;font-weight:700;">Intro Leading (pt):</label><input type="number" step="0.5" name="leading_intro_pt" value="{{ config.leading_intro_pt }}" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                    <div><label style="display:block;font-size:11px;font-weight:700;">Section Leading (pt):</label><input type="number" step="0.5" name="leading_section_title_pt" value="{{ config.leading_section_title_pt }}" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                    <div><label style="display:block;font-size:11px;font-weight:700;">Table Header (th) (pt):</label><input type="number" step="0.5" name="font_table_header_pt" id="input_font_table_header_pt" value="{{ config.font_table_header_pt }}" oninput="updateLivePreview()" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                    <div><label style="display:block;font-size:11px;font-weight:700;">Table Header Leading:</label><input type="number" step="0.5" name="leading_table_header_pt" value="{{ config.leading_table_header_pt }}" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                    <div><label style="display:block;font-size:11px;font-weight:700;">Table Body (td) (pt):</label><input type="number" step="0.5" name="font_table_body_pt" id="input_font_table_body_pt" value="{{ config.font_table_body_pt }}" oninput="updateLivePreview()" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                    <div><label style="display:block;font-size:11px;font-weight:700;">Table Body Leading:</label><input type="number" step="0.5" name="leading_table_body_pt" value="{{ config.leading_table_body_pt }}" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                    <div><label style="display:block;font-size:11px;font-weight:700;">Notes Leading (pt):</label><input type="number" step="0.5" name="leading_notes_pt" value="{{ config.leading_notes_pt }}" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                    <div><label style="display:block;font-size:11px;font-weight:700;">Copy-To Leading (pt):</label><input type="number" step="0.5" name="leading_copy_pt" value="{{ config.leading_copy_pt }}" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                    <div><label style="display:block;font-size:11px;font-weight:700;">Footer Size (pt):</label><input type="number" step="0.5" name="font_footer_pt" value="{{ config.font_footer_pt }}" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                </div>
+
+                <!-- 5D: Column Width Weights (pt) -->
+                <div style="font-weight: 700; font-size: 12px; color: #0369a1; margin-bottom: 8px; padding-top: 10px; border-top: 1px dashed #cbd5e1;">4. Column Width Proportions (pt &mdash; automatically scaled to fit usable page width)</div>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 10px; margin-bottom: 16px;">
+                    <div><label style="display:block;font-size:11px;font-weight:700;">Date Width (pt):</label><input type="number" step="0.5" name="col_width_date_pt" value="{{ config.col_width_date_pt }}" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                    <div><label style="display:block;font-size:11px;font-weight:700;">Shift Width (pt):</label><input type="number" step="0.5" name="col_width_shift_pt" value="{{ config.col_width_shift_pt }}" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                    <div><label style="display:block;font-size:11px;font-weight:700;">Hospital No (pt):</label><input type="number" step="0.5" name="col_width_hospital_pt" value="{{ config.col_width_hospital_pt }}" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                    <div><label style="display:block;font-size:11px;font-weight:700;">RT No (pt):</label><input type="number" step="0.5" name="col_width_rt_pt" value="{{ config.col_width_rt_pt }}" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                    <div><label style="display:block;font-size:11px;font-weight:700;">Patient Name (pt):</label><input type="number" step="0.5" name="col_width_patient_pt" value="{{ config.col_width_patient_pt }}" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                    <div><label style="display:block;font-size:11px;font-weight:700;">Phone No (pt):</label><input type="number" step="0.5" name="col_width_phone_pt" value="{{ config.col_width_phone_pt }}" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                    <div><label style="display:block;font-size:11px;font-weight:700;">Diagnosis (pt):</label><input type="number" step="0.5" name="col_width_diagnosis_pt" value="{{ config.col_width_diagnosis_pt }}" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                    <div><label style="display:block;font-size:11px;font-weight:700;">Star &#9733; Width (pt):</label><input type="number" step="0.5" name="col_width_star_pt" value="{{ config.col_width_star_pt }}" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                    <div><label style="display:block;font-size:11px;font-weight:700;">Consultant (pt):</label><input type="number" step="0.5" name="col_width_consultant_pt" value="{{ config.col_width_consultant_pt }}" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                    <div><label style="display:block;font-size:11px;font-weight:700;">Jr. Resident (pt):</label><input type="number" step="0.5" name="col_width_jr_pt" value="{{ config.col_width_jr_pt }}" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                    <div><label style="display:block;font-size:11px;font-weight:700;">Machine (Emerg) (pt):</label><input type="number" step="0.5" name="col_width_machine_pt" value="{{ config.col_width_machine_pt }}" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                </div>
+
+                <!-- 5E: Brachytherapy & RTT Stats Specific Layout -->
+                <div style="font-weight: 700; font-size: 12px; color: #0369a1; margin-bottom: 8px; padding-top: 10px; border-top: 1px dashed #cbd5e1;">5. Brachytherapy OT List &amp; RTT Machine Stats Margins &amp; Table Sizes</div>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px;">
+                    <div><label style="display:block;font-size:11px;font-weight:700;">Brachy Top/Bot Margin (cm):</label><input type="number" step="0.1" name="brachy_margin_tb_cm" value="{{ config.brachy_margin_tb_cm }}" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                    <div><label style="display:block;font-size:11px;font-weight:700;">Brachy L/R Margin (cm):</label><input type="number" step="0.1" name="brachy_margin_lr_cm" value="{{ config.brachy_margin_lr_cm }}" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                    <div><label style="display:block;font-size:11px;font-weight:700;">Brachy Table TH (pt):</label><input type="number" step="0.5" name="brachy_font_th_pt" value="{{ config.brachy_font_th_pt }}" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                    <div><label style="display:block;font-size:11px;font-weight:700;">Brachy Table TD (pt):</label><input type="number" step="0.5" name="brachy_font_td_pt" value="{{ config.brachy_font_td_pt }}" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                    <div><label style="display:block;font-size:11px;font-weight:700;">RTT Stats Margin (cm):</label><input type="number" step="0.1" name="rtt_margin_cm" value="{{ config.rtt_margin_cm }}" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
+                    <div><label style="display:block;font-size:11px;font-weight:700;">RTT Table Size (pt):</label><input type="number" step="0.5" name="rtt_font_body_pt" value="{{ config.rtt_font_body_pt }}" style="width:100%;box-sizing:border-box;padding:5px 7px;font-size:12px;border:1px solid #94a3b8;border-radius:4px;"></div>
                 </div>
             </div>
 
             <!-- Submit & Reset Actions -->
-            <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 14px; border-top: 1px solid #cbd5e1; margin-bottom: 30px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 14px; border-top: 1px solid #cbd5e1; margin-bottom: 30px; flex-wrap: wrap; gap: 10px;">
                 <button type="submit" name="action" value="reset_defaults" onclick="return confirm('Are you sure you want to reset all printout texts, copy-to lists, and layout parameters back to standard Kidwai Memorial Institute defaults?');"
                         class="action-ribbon-btn" style="background: #f8fafc; color: #dc2626; border-color: #fca5a5; padding: 8px 16px; font-size: 12px; cursor: pointer;">
                     🔄 Reset to Institutional Defaults
                 </button>
 
-                <div style="display: flex; gap: 10px;">
+                <div style="display: flex; gap: 10px; flex-wrap: wrap;">
                     <a href="{% url 'dashboard' %}" class="action-ribbon-btn" style="padding: 8px 18px; text-decoration: none; cursor: pointer;">
                         Cancel
                     </a>
+                    <button type="button" onclick="openSamplePreviewPdf()"
+                            class="action-ribbon-btn" style="background: #047857; color: #ffffff; border-color: #065f46; padding: 8px 18px; font-weight: bold; font-size: 12.5px; cursor: pointer;">
+                        🧾 Sample Preview PDF
+                    </button>
                     <button type="submit" name="action" value="save"
                             class="action-ribbon-btn" style="background: #003366; color: #ffffff; border-color: #002244; padding: 8px 24px; font-weight: bold; font-size: 13px; cursor: pointer; box-shadow: 0 2px 4px rgba(0,0,0,0.15);">
                         💾 Save Template Changes
@@ -510,7 +761,7 @@
                 <!-- Header Grid -->
                 <div style="display: grid; grid-template-columns: 120px 1fr 120px; align-items: start; margin-bottom: 12px;">
                     <div style="font-size: 11px; font-weight: bold; font-family: monospace;" id="prev_ref_code">
-                        {{ config.ref_code_prefix }}
+                        {{ ref_code_display|default:config.ref_code_prefix }}
                     </div>
                     <div style="text-align: center;">
                         <div style="font-size: 14px; font-weight: 800; color: #000; letter-spacing: 0.5px;" id="prev_header_1">
@@ -541,44 +792,47 @@
                     {% if active_template == 'regular' %}{{ config.table_section_title }}{% else %}{{ config.emergency_table_title|default:'Emergency/Vacant Slot list' }}{% endif %}
                 </div>
 
-                <!-- Table Preview 1: Regular (9 columns) -->
+                <!-- Table Preview 1: Regular (10 columns including ★) -->
                 <div id="previewRegularSheet" style="display: {% if active_template == 'regular' %}block{% else %}none{% endif %}; margin-bottom: 12px;">
-                    <table style="width: 100%; border-collapse: collapse; font-size: 9px; border: 1px solid #64748b;">
+                    <table style="width: 100%; border-collapse: collapse; font-size: 8.5px; border: 1px solid #64748b;">
                         <thead>
                             <tr style="background: #cbd5e1; color: #000; text-align: left; height: 22px;">
-                                <th style="border: 0.5px solid #94a3b8; padding: 3px 4px;">Date</th>
-                                <th style="border: 0.5px solid #94a3b8; padding: 3px 4px; text-align: center;">Shift</th>
-                                <th style="border: 0.5px solid #94a3b8; padding: 3px 4px;">Hospital no.</th>
-                                <th style="border: 0.5px solid #94a3b8; padding: 3px 4px;">RT No.</th>
-                                <th style="border: 0.5px solid #94a3b8; padding: 3px 4px;">Patient name</th>
-                                <th style="border: 0.5px solid #94a3b8; padding: 3px 4px;">Phone No.</th>
-                                <th style="border: 0.5px solid #94a3b8; padding: 3px 4px;">Diagnosis</th>
-                                <th style="border: 0.5px solid #94a3b8; padding: 3px 4px;">Consultant</th>
-                                <th style="border: 0.5px solid #94a3b8; padding: 3px 4px;">Junior Resident</th>
+                                <th style="border: 0.5px solid #94a3b8; padding: 2pt 2.5pt;">Date</th>
+                                <th style="border: 0.5px solid #94a3b8; padding: 2pt 2.5pt; text-align: center;">Shift</th>
+                                <th style="border: 0.5px solid #94a3b8; padding: 2pt 2.5pt;">Hospital no.</th>
+                                <th style="border: 0.5px solid #94a3b8; padding: 2pt 2.5pt;">RT No.</th>
+                                <th style="border: 0.5px solid #94a3b8; padding: 2pt 2.5pt;">Patient name</th>
+                                <th style="border: 0.5px solid #94a3b8; padding: 2pt 2.5pt;">Phone No.</th>
+                                <th style="border: 0.5px solid #94a3b8; padding: 2pt 2.5pt;">Diagnosis</th>
+                                <th style="border: 0.5px solid #94a3b8; padding: 2pt 2.5pt; text-align: center;">&#9733;</th>
+                                <th style="border: 0.5px solid #94a3b8; padding: 2pt 2.5pt;">Primary Consultant</th>
+                                <th style="border: 0.5px solid #94a3b8; padding: 2pt 2.5pt;">Junior Resident</th>
                             </tr>
                         </thead>
                         <tbody>
                             <tr style="height: 20px;">
-                                <td style="border: 0.5px solid #94a3b8; padding: 3px 4px;">01-Jan-26</td>
-                                <td style="border: 0.5px solid #94a3b8; padding: 3px 4px; text-align: center;">I</td>
-                                <td style="border: 0.5px solid #94a3b8; padding: 3px 4px; font-weight: bold;">20250016982</td>
-                                <td style="border: 0.5px solid #94a3b8; padding: 3px 4px;">4694</td>
-                                <td style="border: 0.5px solid #94a3b8; padding: 3px 4px; font-weight: bold;">JAYAMMA</td>
-                                <td style="border: 0.5px solid #94a3b8; padding: 3px 4px;">7411197914</td>
-                                <td style="border: 0.5px solid #94a3b8; padding: 3px 4px;">RECURRENT CA GBS</td>
-                                <td style="border: 0.5px solid #94a3b8; padding: 3px 4px;">Dr. Tanvir</td>
-                                <td style="border: 0.5px solid #94a3b8; padding: 3px 4px;">PARAS</td>
+                                <td style="border: 0.5px solid #94a3b8; padding: 2pt 2.5pt;">28.12.26</td>
+                                <td style="border: 0.5px solid #94a3b8; padding: 2pt 2.5pt; text-align: center;">I</td>
+                                <td style="border: 0.5px solid #94a3b8; padding: 2pt 2.5pt; font-weight: bold;">20250016982</td>
+                                <td style="border: 0.5px solid #94a3b8; padding: 2pt 2.5pt;">4694</td>
+                                <td style="border: 0.5px solid #94a3b8; padding: 2pt 2.5pt; font-weight: bold;">Venkatarathnamma L</td>
+                                <td style="border: 0.5px solid #94a3b8; padding: 2pt 2.5pt;">7411197914</td>
+                                <td style="border: 0.5px solid #94a3b8; padding: 2pt 2.5pt;">Recurrent Ca GB</td>
+                                <td style="border: 0.5px solid #94a3b8; padding: 2pt 2.5pt; text-align: center;">VMAT</td>
+                                <td style="border: 0.5px solid #94a3b8; padding: 2pt 2.5pt;">Dr. Bindhu Jo</td>
+                                <td style="border: 0.5px solid #94a3b8; padding: 2pt 2.5pt;">PARAS</td>
                             </tr>
                             <tr style="height: 20px;">
-                                <td style="border: 0.5px solid #94a3b8; padding: 3px 4px;">01-Jan-26</td>
-                                <td style="border: 0.5px solid #94a3b8; padding: 3px 4px; text-align: center;">I</td>
-                                <td style="border: 0.5px solid #94a3b8; padding: 3px 4px; font-weight: bold;">20250020525</td>
-                                <td style="border: 0.5px solid #94a3b8; padding: 3px 4px;">4949</td>
-                                <td style="border: 0.5px solid #94a3b8; padding: 3px 4px; font-weight: bold;">THIMMAIAH</td>
-                                <td style="border: 0.5px solid #94a3b8; padding: 3px 4px;">9611204784</td>
-                                <td style="border: 0.5px solid #94a3b8; padding: 3px 4px;">CA SUPRAGLOTTIS</td>
-                                <td style="border: 0.5px solid #94a3b8; padding: 3px 4px;">Dr. Naveen</td>
-                                <td style="border: 0.5px solid #94a3b8; padding: 3px 4px;">SAHANA</td>
+                                <td style="border: 0.5px solid #94a3b8; padding: 2pt 2.5pt;">29.12.26</td>
+                                <td style="border: 0.5px solid #94a3b8; padding: 2pt 2.5pt; text-align: center;">I</td>
+                                <td style="border: 0.5px solid #94a3b8; padding: 2pt 2.5pt; font-weight: bold;">20250020525</td>
+                                <td style="border: 0.5px solid #94a3b8; padding: 2pt 2.5pt;">4949</td>
+                                <td style="border: 0.5px solid #94a3b8; padding: 2pt 2.5pt; font-weight: bold;">Thimmaiah Gowda</td>
+                                <td style="border: 0.5px solid #94a3b8; padding: 2pt 2.5pt;">9611204784</td>
+                                <td style="border: 0.5px solid #94a3b8; padding: 2pt 2.5pt;">Ca Supraglottis</td>
+                                <td style="border: 0.5px solid #94a3b8; padding: 2pt 2.5pt; text-align: center;"></td>
+                                <td style="border: 0.5px solid #94a3b8; padding: 2pt 2.5pt;">Dr. Govardhan</td>
+                                <td style="border: 0.5px solid #94a3b8; padding: 2pt 2.5pt;">SAHANA</td>
                             </tr>
                         </tbody>
                     </table>
@@ -623,7 +877,7 @@
 
                 <!-- Notes Block -->
                 <div style="font-size: 8.5px; line-height: 1.35; margin-bottom: 12px; color: #111;">
-                    <div style="font-weight: 800;">Please note:</div>
+                    <div id="prev_notes_title" style="font-weight: 800;">Please note:</div>
                     <div id="prev_note_1" style="margin-bottom: 2px;">{{ config.note_paragraph_1 }}</div>
                     <div id="prev_note_2">{{ config.note_paragraph_2 }}</div>
                 </div>
@@ -631,7 +885,7 @@
                 <!-- Bottom Signatures Grid -->
                 <div style="display: grid; grid-template-columns: 1.25fr 1fr; align-items: end; border-top: 0.5px solid #cbd5e1; padding-top: 10px;">
                     <div style="font-size: 8px; line-height: 1.3; color: #222;">
-                        <div style="font-weight: 800; margin-bottom: 2px;">Copy to:</div>
+                        <div id="prev_copy_title" style="font-weight: 800; margin-bottom: 2px;">Copy to:</div>
                         <div id="prev_copy_to" style="white-space: pre-line;">{{ config.copy_to_recipients }}</div>
                     </div>
                     <div style="text-align: right; font-size: 9px; line-height: 1.25;">
@@ -748,195 +1002,223 @@
                     </div>
                 </div>
             </div>
+            <!-- Paper Sheet Mockup: RTT Machine Stats Report -->
+            <div id="previewRttStatsMockup" style="display: {% if active_template == 'rtt_stats' %}block{% else %}none{% endif %}; background: #ffffff; border: 1.5px solid #5eead4; border-radius: 4px; padding: 20px 26px; box-shadow: 0 4px 12px rgba(0,0,0,0.08); font-family: Calibri, Arial, sans-serif; color: #111;">
+                <div style="text-align: center; border-bottom: 2px solid #003366; padding-bottom: 6px; margin-bottom: 10px;">
+                    <div style="font-size: 13pt; font-weight: 800;" class="prev-rtt-h1">{{ config.header_line_1 }}</div>
+                    <div style="font-size: 10.5pt; font-weight: 700;" class="prev-rtt-h2">{{ config.header_line_2 }}</div>
+                    <div style="font-size: 10.5pt; font-weight: 700; color: #003366;" id="prev_rtt_h3">{{ config.rtt_stats_header_line_3 }}</div>
+                </div>
+                <div style="font-size: 9.5pt; font-weight: 700; color: #003366; margin-bottom: 6px;">28.12.26 | Machine: ELEKTA - LA1 | Total Treated: 62 | Status: Approved</div>
+                <table style="width: 60%; border-collapse: collapse; font-size: 8.5pt; margin-bottom: 8px;">
+                    <tr style="background: #e2e8f0;"><th style="border:1px solid #94a3b8;padding:3px 6px;text-align:left;">Shift</th><th style="border:1px solid #94a3b8;padding:3px 6px;text-align:left;">Patients Treated</th></tr>
+                    <tr><td style="border:1px solid #94a3b8;padding:3px 6px;">Shift I</td><td style="border:1px solid #94a3b8;padding:3px 6px;">24</td></tr>
+                    <tr><td style="border:1px solid #94a3b8;padding:3px 6px;">Shift II</td><td style="border:1px solid #94a3b8;padding:3px 6px;">22</td></tr>
+                    <tr style="background:#f8fafc;font-weight:bold;"><td style="border:1px solid #94a3b8;padding:3px 6px;">Total Treated</td><td style="border:1px solid #94a3b8;padding:3px 6px;">46</td></tr>
+                </table>
+            </div>
         </div>
     </div>
 </div>
 
 <script>
+    const CSS_FONT_STACKS = {
+        'Helvetica': "Helvetica, Arial, sans-serif",
+        'Calibri': "Calibri, 'Segoe UI', Arial, sans-serif",
+        'Arial': "Arial, Helvetica, sans-serif",
+        'Times New Roman': "'Times New Roman', Times, serif",
+        'Courier': "'Courier New', Courier, monospace",
+        'Georgia': "Georgia, 'Times New Roman', serif",
+        'Verdana': "Verdana, Geneva, sans-serif"
+    };
+
+    function toggleFontFlag(fieldName) {
+        var inp = document.getElementById('input_' + fieldName);
+        var btn = document.getElementById('btn_' + fieldName);
+        if (!inp || !btn) return;
+        var nextOn = (inp.value !== '1');
+        inp.value = nextOn ? '1' : '0';
+        btn.style.background = nextOn ? '#003366' : '#ffffff';
+        btn.style.color = nextOn ? '#ffffff' : '#334155';
+        btn.style.borderColor = nextOn ? '#003366' : '#94a3b8';
+        updateLivePreview();
+    }
+
+    function applySectionFontFamily(sectionTag, fontFamily) {
+        if (!fontFamily) return;
+        document.querySelectorAll('select[data-sec-font="' + sectionTag + '"]').forEach(function(sel) {
+            sel.value = fontFamily;
+        });
+        updateLivePreview();
+    }
+
+    function applyFontStyleToSelectors(selectorList, famId, szId, boldId, italId) {
+        var famEl = document.getElementById('input_' + famId);
+        var szEl = document.getElementById('input_' + szId);
+        var bEl = document.getElementById('input_' + boldId);
+        var iEl = document.getElementById('input_' + italId);
+        var fam = famEl ? (CSS_FONT_STACKS[famEl.value] || CSS_FONT_STACKS['Helvetica']) : '';
+        var sz = szEl && szEl.value ? szEl.value + 'pt' : '';
+        var w = bEl ? (bEl.value === '1' ? '700' : '400') : '';
+        var st = iEl ? (iEl.value === '1' ? 'italic' : 'normal') : '';
+        selectorList.forEach(function(sel) {
+            document.querySelectorAll(sel).forEach(function(el) {
+                if (fam) el.style.fontFamily = fam;
+                if (sz) el.style.fontSize = sz;
+                if (w) el.style.fontWeight = w;
+                if (st) el.style.fontStyle = st;
+            });
+        });
+    }
+
+    function openSamplePreviewPdf(explicitTemplate) {
+        var form = document.getElementById('templateConfigForm');
+        if (!form) return;
+        var activeInput = document.getElementById('activeTemplateInput');
+        var prevTmpl = activeInput.value;
+        if (explicitTemplate) {
+            activeInput.value = explicitTemplate;
+        }
+        var origAction = form.getAttribute('action');
+        var origTarget = form.getAttribute('target') || '';
+        form.setAttribute('action', "{% url 'print_template_sample_pdf' %}");
+        form.setAttribute('target', '_blank');
+        form.submit();
+        form.setAttribute('action', origAction);
+        if (origTarget) {
+            form.setAttribute('target', origTarget);
+        } else {
+            form.removeAttribute('target');
+        }
+        activeInput.value = prevTmpl;
+    }
+
     function switchPrintTemplate(tmpl, evt) {
         if (evt) evt.preventDefault();
-        const isRegular = (tmpl === 'regular');
 
-        // Update hidden input
         document.getElementById('activeTemplateInput').value = tmpl;
 
-        // Card & Badge Elements
-        const cardReg = document.getElementById('cardRegular');
-        const cardEm = document.getElementById('cardEmergency');
-        const badgeReg = document.getElementById('badgeRegular');
-        const badgeEm = document.getElementById('badgeEmergency');
+        const cards = {
+            regular: { card: 'cardRegular', badge: 'badgeRegular', banner: 'bannerRegular', sec: 'sectionRegularFields', color: '#003366', bg: '#eff6ff', label: 'Regular Scheduler', tagBg: '#e0f2fe', tagCol: '#0369a1' },
+            emergency: { card: 'cardEmergency', badge: 'badgeEmergency', banner: 'bannerEmergency', sec: 'sectionEmergencyFields', color: '#b91c1c', bg: '#fff1f2', label: 'Emergency Slot', tagBg: '#fee2e2', tagCol: '#991b1b' },
+            brachy: { card: 'cardBrachy', badge: 'badgeBrachy', banner: 'bannerBrachy', sec: 'sectionBrachyFields', color: '#15803d', bg: '#f0fdf4', label: 'Brachytherapy OT List', tagBg: '#dcfce7', tagCol: '#15803d' },
+            rtt_stats: { card: 'cardRttStats', badge: 'badgeRttStats', banner: 'bannerRttStats', sec: 'sectionRttStatsFields', color: '#0f766e', bg: '#f0fdfa', label: 'RTT Machine Stats', tagBg: '#ccfbf1', tagCol: '#0f766e' }
+        };
 
-        // Banner Elements
-        const bannerReg = document.getElementById('bannerRegular');
-        const bannerEm = document.getElementById('bannerEmergency');
-
-        // Form Section Elements
-        const secReg = document.getElementById('sectionRegularFields');
-        const secEm = document.getElementById('sectionEmergencyFields');
-
-        // Preview Table Elements
-        const prevReg = document.getElementById('previewRegularSheet');
-        const prevEm = document.getElementById('previewEmergencySheet');
-        const prevTag = document.getElementById('previewTag');
-
-        const cardBrachy = document.getElementById('cardBrachy');
-        const badgeBrachy = document.getElementById('badgeBrachy');
-        const bannerBrachy = document.getElementById('bannerBrachy');
-        const secBrachy = document.getElementById('sectionBrachyFields');
-        const prevTeleMockup = document.getElementById('previewTeletherapyMockup');
-        const prevBrachyMockup = document.getElementById('previewBrachyMockup');
-
-        if (tmpl === 'regular') {
-            // Cards
-            cardReg.style.borderColor = '#003366';
-            cardReg.style.background = '#eff6ff';
-            badgeReg.style.background = '#003366';
-            badgeReg.style.color = '#ffffff';
-            badgeReg.innerText = '✓ Active Template';
-
-            cardEm.style.borderColor = '#cbd5e1';
-            cardEm.style.background = '#ffffff';
-            badgeEm.style.background = '#e2e8f0';
-            badgeEm.style.color = '#475569';
-            badgeEm.innerText = 'Click to Configure';
-
-            if (cardBrachy) {
-                cardBrachy.style.borderColor = '#cbd5e1';
-                cardBrachy.style.background = '#ffffff';
-                badgeBrachy.style.background = '#e2e8f0';
-                badgeBrachy.style.color = '#475569';
-                badgeBrachy.innerText = 'Click to Configure';
+        Object.keys(cards).forEach(function(k) {
+            var c = cards[k];
+            var cardEl = document.getElementById(c.card);
+            var badgeEl = document.getElementById(c.badge);
+            var bannerEl = document.getElementById(c.banner);
+            var secEl = document.getElementById(c.sec);
+            var active = (k === tmpl);
+            if (cardEl) {
+                cardEl.style.borderColor = active ? c.color : '#cbd5e1';
+                cardEl.style.background = active ? c.bg : '#ffffff';
             }
-
-            // Banners & Sections
-            bannerReg.style.display = 'flex';
-            bannerEm.style.display = 'none';
-            if (bannerBrachy) bannerBrachy.style.display = 'none';
-
-            secReg.style.display = 'block';
-            secEm.style.display = 'none';
-            if (secBrachy) secBrachy.style.display = 'none';
-
-            // Preview
-            if (prevTeleMockup) prevTeleMockup.style.display = 'block';
-            if (prevBrachyMockup) prevBrachyMockup.style.display = 'none';
-            prevReg.style.display = 'block';
-            prevEm.style.display = 'none';
-            prevTag.style.background = '#e0f2fe';
-            prevTag.style.color = '#0369a1';
-            prevTag.innerText = 'Regular Scheduler';
-        } else if (tmpl === 'emergency') {
-            // Cards
-            cardEm.style.borderColor = '#b91c1c';
-            cardEm.style.background = '#fff1f2';
-            badgeEm.style.background = '#b91c1c';
-            badgeEm.style.color = '#ffffff';
-            badgeEm.innerText = '✓ Active Template';
-
-            cardReg.style.borderColor = '#cbd5e1';
-            cardReg.style.background = '#ffffff';
-            badgeReg.style.background = '#e2e8f0';
-            badgeReg.style.color = '#475569';
-            badgeReg.innerText = 'Click to Configure';
-
-            if (cardBrachy) {
-                cardBrachy.style.borderColor = '#cbd5e1';
-                cardBrachy.style.background = '#ffffff';
-                badgeBrachy.style.background = '#e2e8f0';
-                badgeBrachy.style.color = '#475569';
-                badgeBrachy.innerText = 'Click to Configure';
+            if (badgeEl) {
+                badgeEl.style.background = active ? c.color : '#e2e8f0';
+                badgeEl.style.color = active ? '#ffffff' : '#475569';
+                badgeEl.innerText = active ? '✓ Active Template' : 'Click to Configure';
             }
+            if (bannerEl) bannerEl.style.display = active ? 'flex' : 'none';
+            if (secEl) secEl.style.display = active ? 'block' : 'none';
+        });
 
-            // Banners & Sections
-            bannerReg.style.display = 'none';
-            bannerEm.style.display = 'flex';
-            if (bannerBrachy) bannerBrachy.style.display = 'none';
+        var prevTeleMockup = document.getElementById('previewTeletherapyMockup');
+        var prevBrachyMockup = document.getElementById('previewBrachyMockup');
+        var prevRttMockup = document.getElementById('previewRttStatsMockup');
+        var prevReg = document.getElementById('previewRegularSheet');
+        var prevEm = document.getElementById('previewEmergencySheet');
+        var prevTag = document.getElementById('previewTag');
 
-            secReg.style.display = 'none';
-            secEm.style.display = 'block';
-            if (secBrachy) secBrachy.style.display = 'none';
+        if (prevTeleMockup) prevTeleMockup.style.display = (tmpl === 'regular' || tmpl === 'emergency') ? 'block' : 'none';
+        if (prevBrachyMockup) prevBrachyMockup.style.display = (tmpl === 'brachy') ? 'block' : 'none';
+        if (prevRttMockup) prevRttMockup.style.display = (tmpl === 'rtt_stats') ? 'block' : 'none';
+        if (prevReg) prevReg.style.display = (tmpl === 'regular') ? 'block' : 'none';
+        if (prevEm) prevEm.style.display = (tmpl === 'emergency') ? 'block' : 'none';
 
-            // Preview
-            if (prevTeleMockup) prevTeleMockup.style.display = 'block';
-            if (prevBrachyMockup) prevBrachyMockup.style.display = 'none';
-            prevReg.style.display = 'none';
-            prevEm.style.display = 'block';
-            prevTag.style.background = '#fee2e2';
-            prevTag.style.color = '#991b1b';
-            prevTag.innerText = 'Emergency Slot';
-        } else {
-            // Brachy
-            if (cardBrachy) {
-                cardBrachy.style.borderColor = '#15803d';
-                cardBrachy.style.background = '#f0fdf4';
-                badgeBrachy.style.background = '#15803d';
-                badgeBrachy.style.color = '#ffffff';
-                badgeBrachy.innerText = '✓ Active Template';
-            }
-
-            cardReg.style.borderColor = '#cbd5e1';
-            cardReg.style.background = '#ffffff';
-            badgeReg.style.background = '#e2e8f0';
-            badgeReg.style.color = '#475569';
-            badgeReg.innerText = 'Click to Configure';
-
-            cardEm.style.borderColor = '#cbd5e1';
-            cardEm.style.background = '#ffffff';
-            badgeEm.style.background = '#e2e8f0';
-            badgeEm.style.color = '#475569';
-            badgeEm.innerText = 'Click to Configure';
-
-            // Banners & Sections
-            bannerReg.style.display = 'none';
-            bannerEm.style.display = 'none';
-            if (bannerBrachy) bannerBrachy.style.display = 'flex';
-
-            secReg.style.display = 'none';
-            secEm.style.display = 'none';
-            if (secBrachy) secBrachy.style.display = 'block';
-
-            // Preview
-            if (prevTeleMockup) prevTeleMockup.style.display = 'none';
-            if (prevBrachyMockup) prevBrachyMockup.style.display = 'block';
-            prevTag.style.background = '#dcfce7';
-            prevTag.style.color = '#15803d';
-            prevTag.innerText = 'Brachytherapy OT List';
+        var activeCfg = cards[tmpl] || cards.regular;
+        if (prevTag) {
+            prevTag.style.background = activeCfg.tagBg;
+            prevTag.style.color = activeCfg.tagCol;
+            prevTag.innerText = activeCfg.label;
         }
 
-        // Update live preview texts for active template
         updateLivePreview();
-
-        // Update browser URL query string without reloading
         const newUrl = window.location.pathname + '?template=' + tmpl;
         window.history.replaceState({ template: tmpl }, '', newUrl);
     }
 
     function updateLivePreview() {
-        const isRegular = (document.getElementById('activeTemplateInput').value === 'regular');
+        const tmpl = document.getElementById('activeTemplateInput').value;
+        const isRegular = (tmpl === 'regular');
 
-        // Common Headers
-        document.getElementById('prev_ref_code').innerText = document.getElementById('input_ref_code_prefix').value;
+        var rawRef = document.getElementById('input_ref_code_prefix').value || '';
+        var curYr = String(new Date().getFullYear());
+        document.getElementById('prev_ref_code').innerText = rawRef
+            .replace('{year}', curYr)
+            .replace('{yy}', curYr.slice(-2))
+            .replace(/20_+/g, curYr);
         document.getElementById('prev_header_1').innerText = document.getElementById('input_header_line_1').value;
         document.getElementById('prev_header_2').innerText = document.getElementById('input_header_line_2').value;
 
-        // Template specific
+        applyFontStyleToSelectors(['#prev_ref_code'], 'font_name_ref_date', 'font_ref_date_pt', 'bold_ref_date', 'italic_ref_date');
+        applyFontStyleToSelectors(['#prev_header_1'], 'font_name_title', 'font_title_pt', 'bold_title', 'italic_title');
+        applyFontStyleToSelectors(['#prev_header_2'], 'font_name_dept', 'font_dept_pt', 'bold_dept', 'italic_dept');
+
         if (isRegular) {
             document.getElementById('prev_header_3').innerText = document.getElementById('input_header_line_3').value;
             document.getElementById('prev_intro').innerText = document.getElementById('input_intro_paragraph').value;
             document.getElementById('prev_sec_title').innerText = document.getElementById('input_table_section_title').value;
+            applyFontStyleToSelectors(['#prev_header_3'], 'font_name_subtitle', 'font_subtitle_pt', 'bold_subtitle', 'italic_subtitle');
+            applyFontStyleToSelectors(['#prev_intro'], 'font_name_intro', 'font_intro_pt', 'bold_intro', 'italic_intro');
+            applyFontStyleToSelectors(['#prev_sec_title'], 'font_name_section_title', 'font_section_title_pt', 'bold_section_title', 'italic_section_title');
         } else {
             document.getElementById('prev_header_3').innerText = document.getElementById('input_emergency_header_line_3').value;
             document.getElementById('prev_intro').innerText = document.getElementById('input_emergency_intro_paragraph').value;
             document.getElementById('prev_sec_title').innerText = document.getElementById('input_emergency_table_title').value;
+            applyFontStyleToSelectors(['#prev_header_3'], 'font_name_em_subtitle', 'font_em_subtitle_pt', 'bold_em_subtitle', 'italic_em_subtitle');
+            applyFontStyleToSelectors(['#prev_intro'], 'font_name_em_intro', 'font_em_intro_pt', 'bold_em_intro', 'italic_em_intro');
+            applyFontStyleToSelectors(['#prev_sec_title'], 'font_name_em_section_title', 'font_em_section_title_pt', 'bold_em_section_title', 'italic_em_section_title');
         }
 
-        // Notes & Signatures
         document.getElementById('prev_note_1').innerText = document.getElementById('input_note_paragraph_1').value;
         document.getElementById('prev_note_2').innerText = document.getElementById('input_note_paragraph_2').value;
         document.getElementById('prev_copy_to').innerText = document.getElementById('input_copy_to_recipients').value;
         document.getElementById('prev_signing_authority').innerText = document.getElementById('input_default_signing_authority').value;
         document.getElementById('prev_designation').innerText = document.getElementById('input_default_designation').value;
         document.getElementById('prev_dept_line').innerText = document.getElementById('input_department_signature_line').value;
+
+        applyFontStyleToSelectors(['#prev_notes_title'], 'font_name_notes_title', 'font_notes_title_pt', 'bold_notes_title', 'italic_notes_title');
+        applyFontStyleToSelectors(['#prev_note_1', '#prev_note_2'], 'font_name_notes_body', 'font_notes_body_pt', 'bold_notes_body', 'italic_notes_body');
+        applyFontStyleToSelectors(['#prev_copy_title'], 'font_name_copy_title', 'font_copy_title_pt', 'bold_copy_title', 'italic_copy_title');
+        applyFontStyleToSelectors(['#prev_copy_to'], 'font_name_copy_body', 'font_copy_body_pt', 'bold_copy_body', 'italic_copy_body');
+        applyFontStyleToSelectors(['#prev_signing_authority'], 'font_name_sig_name', 'font_sig_name_pt', 'bold_sig_name', 'italic_sig_name');
+        applyFontStyleToSelectors(['#prev_designation'], 'font_name_sig_desig', 'font_sig_desig_pt', 'bold_sig_desig', 'italic_sig_desig');
+        applyFontStyleToSelectors(['#prev_dept_line'], 'font_name_sig_dept', 'font_sig_dept_pt', 'bold_sig_dept', 'italic_sig_dept');
+
+        // Live padding & font sync inside Teletherapy preview tables
+        var vPadEl = document.getElementById('input_row_vertical_padding_pt');
+        var hPadEl = document.getElementById('input_cell_horizontal_padding_pt');
+        var fThEl = document.getElementById('input_font_table_header_pt');
+        var fTdEl = document.getElementById('input_font_table_body_pt');
+        if (vPadEl && hPadEl) {
+            var padCss = (vPadEl.value || 2) + 'pt ' + (hPadEl.value || 2.5) + 'pt';
+            document.querySelectorAll('#previewRegularSheet th, #previewRegularSheet td, #previewEmergencySheet th, #previewEmergencySheet td').forEach(function(cell) {
+                cell.style.padding = padCss;
+            });
+        }
+        if (fThEl) {
+            document.querySelectorAll('#previewRegularSheet th, #previewEmergencySheet th').forEach(function(cell) {
+                cell.style.fontSize = (fThEl.value || 9) + 'pt';
+            });
+        }
+        if (fTdEl) {
+            document.querySelectorAll('#previewRegularSheet td, #previewEmergencySheet td').forEach(function(cell) {
+                cell.style.fontSize = (fTdEl.value || 8) + 'pt';
+            });
+        }
 
         // Brachy Mockup Live Refresh
         const inBH1 = document.getElementById('input_brachy_ot_header_line_1');
@@ -952,9 +1234,23 @@
         if (inBCopy) document.querySelectorAll('.prev-brachy-copy').forEach(el => el.innerText = inBCopy.value);
         if (inBSig) document.querySelectorAll('.prev-brachy-sig-name').forEach(el => el.innerText = inBSig.value);
         if (inBDesig) document.querySelectorAll('.prev-brachy-sig-desig').forEach(el => el.innerText = inBDesig.value);
+
+        applyFontStyleToSelectors(['.prev-brachy-h1'], 'brachy_font_name_header1', 'brachy_font_header1_pt', 'brachy_bold_header1', 'brachy_italic_header1');
+        applyFontStyleToSelectors(['.prev-brachy-h2'], 'brachy_font_name_header2', 'brachy_font_header2_pt', 'brachy_bold_header2', 'brachy_italic_header2');
+        applyFontStyleToSelectors(['.prev-brachy-h3'], 'brachy_font_name_header3', 'brachy_font_header3_pt', 'brachy_bold_header3', 'brachy_italic_header3');
+        applyFontStyleToSelectors(['.prev-brachy-copy'], 'brachy_font_name_copy', 'brachy_font_copy_pt', 'brachy_bold_copy', 'brachy_italic_copy');
+        applyFontStyleToSelectors(['.prev-brachy-sig-name'], 'brachy_font_name_sig', 'brachy_font_sig_pt', 'brachy_bold_sig', 'brachy_italic_sig');
+
+        // RTT Stats Live Refresh
+        const inRttH3 = document.getElementById('input_rtt_stats_header_line_3');
+        const prevRttH3 = document.getElementById('prev_rtt_h3');
+        if (inRttH3 && prevRttH3) prevRttH3.innerText = inRttH3.value;
+        document.querySelectorAll('.prev-rtt-h1').forEach(el => el.innerText = document.getElementById('input_header_line_1').value);
+        document.querySelectorAll('.prev-rtt-h2').forEach(el => el.innerText = document.getElementById('input_header_line_2').value);
+        applyFontStyleToSelectors(['.prev-rtt-h1'], 'rtt_font_name_title', 'rtt_font_title_pt', 'rtt_bold_title', 'rtt_italic_title');
+        applyFontStyleToSelectors(['.prev-rtt-h2', '#prev_rtt_h3'], 'rtt_font_name_sub', 'rtt_font_sub_pt', 'rtt_bold_sub', 'rtt_italic_sub');
     }
 
-    // Initialize state on page load
     document.addEventListener('DOMContentLoaded', function() {
         const initialTemplate = "{{ active_template|default:'regular' }}";
         switchPrintTemplate(initialTemplate);

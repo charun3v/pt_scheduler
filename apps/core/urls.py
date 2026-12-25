@@ -31,9 +31,11 @@ urlpatterns = [
     path('lookups/<str:category>/', views.lookup_manager_view, name='lookup_manager'),
     path('lookups/<str:category>/save/', views.lookup_save_view, name='lookup_add'),
     path('lookups/<str:category>/save/<int:item_id>/', views.lookup_save_view, name='lookup_edit'),
+    path('lookups/<str:category>/delete/<int:item_id>/', views.lookup_delete_view, name='lookup_delete'),
     path('lookups/<str:category>/toggle/<int:item_id>/', views.lookup_toggle_active_view, name='lookup_toggle_active'),
     path('lookups/<str:category>/default/<int:item_id>/', views.lookup_set_default_view, name='lookup_set_default'),
     path('lookups/<str:category>/quick-default/', views.lookup_quick_default_view, name='lookup_quick_default'),
     path('lookups/<str:category>/reorder/', views.lookup_reorder_view, name='lookup_reorder'),
+    path('lookups/<str:category>/sort-alphabetical/', views.lookup_sort_alphabetical_view, name='lookup_sort_alphabetical'),
     path('lookups/<str:category>/clear-default/', views.lookup_clear_default_view, name='lookup_clear_default'),
 ]

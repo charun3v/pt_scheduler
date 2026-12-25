@@ -85,7 +85,7 @@
     </div>
     <div class="access-subform-body">
         
-        <div style="display: grid; grid-template-columns: 260px 1fr; gap: 16px;">
+        <div style="display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 16px;">
             <!-- Category Sidebar -->
             <div style="border: 1px solid #b8c4d2; background: #fff; border-radius: 3px; overflow: hidden; align-self: start;">
                 <div style="background: #e4eaf0; padding: 8px 12px; font-weight: bold; font-size: 12px; color: #003366; border-bottom: 1px solid #b8c4d2;">
@@ -211,20 +211,29 @@
 
                 <!-- Existing Options Table -->
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
-                    <div style="display: flex; align-items: center; gap: 10px;">
+                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
                         <span style="font-weight: bold; font-size: 12px; color: #003366;">
                             Current Options in Database ({{ items|length }} total):
                         </span>
                         <span style="font-size: 11px; background: #e0f2fe; color: #0284c7; padding: 2px 8px; border-radius: 10px; border: 1px solid #bae6fd; display: inline-flex; align-items: center; gap: 4px;" title="Click and drag any row to dynamically reorder entries">
-                            <span>↕️</span> Click & drag rows to reorder
+                            <span>↕️</span> Click &amp; drag rows to reorder
                         </span>
+                        <form method="post" action="{% url 'lookup_sort_alphabetical' category %}" style="display: inline; margin: 0;">
+                            {% csrf_token %}
+                            <button type="submit" class="btn-access"
+                                    style="font-size: 11px; padding: 2px 9px; background: #eff6ff; color: #003366; border-color: #93c5fd; font-weight: bold; cursor: pointer;"
+                                    title="Sort all options alphabetically (A to Z) and save display order">
+                                🔤 Sort Alphabetically (A &rarr; Z)
+                            </button>
+                        </form>
                         <span id="reorderStatus" style="display: none; font-size: 11px; padding: 2px 8px; border-radius: 10px; font-weight: bold;"></span>
                     </div>
                     <span style="font-size: 11px; color: #666;">
-                        Options marked active appear immediately in clinical & scheduling dropdowns.
+                        Options marked active appear immediately in clinical &amp; scheduling dropdowns.
                     </span>
                 </div>
 
+                <div style="overflow-x: auto;">
                 <table class="access-table" id="lookupSortableTable">
                     <thead>
                         <tr>
@@ -241,7 +250,7 @@
                             {% endif %}
                             <th style="width: 90px; text-align: center;">Status</th>
                             <th style="width: 100px; text-align: center;">Default</th>
-                            <th style="width: 160px; text-align: center;">Actions</th>
+                            <th style="width: 220px; text-align: center;">Actions</th>
                         </tr>
                     </thead>
                     <tbody id="lookupTableBody">
@@ -316,10 +325,17 @@
                                     </button>
 
                                     <a href="{% url 'lookup_toggle_active' category item.pk %}" class="btn-access" 
-                                       style="font-size: 11px; padding: 2px 8px; {% if item.is_active %}color: #b00000;{% else %}color: #2e7d32;{% endif %}"
+                                       style="font-size: 11px; padding: 2px 8px; margin-right: 4px; {% if item.is_active %}color: #b00000;{% else %}color: #2e7d32;{% endif %}"
                                        title="Toggle active status">
                                        {% if item.is_active %}Inactivate{% else %}Activate{% endif %}
                                     </a>
+
+                                    <button type="button" class="btn-access"
+                                            style="font-size: 11px; padding: 2px 8px; background: #fee2e2; color: #991b1b; border-color: #fca5a5;"
+                                            title="Permanently delete '{{ item.name }}'"
+                                            onclick="openDeleteModal('{{ item.pk }}', '{{ item.name|escapejs }}', {{ item.clinical_refs|default:0 }}, {{ item.cascade_refs|default:0 }})">
+                                        🗑️ Delete
+                                    </button>
                                 </td>
                             </tr>
                         {% empty %}
@@ -331,6 +347,7 @@
                         {% endfor %}
                     </tbody>
                 </table>
+                </div>
             </div>
         </div>
 
@@ -405,6 +422,29 @@
         </form>
     </div>
 </div>
+
+<!-- Delete Confirmation Modal -->
+<div id="deleteModalBackdrop" class="modal-backdrop">
+    <div class="modal-content" style="border-color: #991b1b;">
+        <div style="background: #991b1b; color: #fff; padding: 10px 14px; font-weight: bold; display: flex; justify-content: space-between; align-items: center;">
+            <span>🗑️ Delete Dropdown Option - {{ cfg.title }}</span>
+            <button type="button" onclick="closeDeleteModal()" style="background: none; border: none; color: #fff; font-size: 16px; cursor: pointer;">&times;</button>
+        </div>
+        <form method="post" id="deleteModalForm" style="padding: 16px;">
+            {% csrf_token %}
+            <p style="font-size: 12.5px; color: #1e293b; margin-bottom: 10px;">
+                Are you sure you want to permanently delete option <strong id="del_option_name" style="color: #991b1b;"></strong> from <strong>{{ cfg.title }}</strong>?
+            </p>
+            <div id="del_warning_box" style="display: none; padding: 10px 12px; border-radius: 4px; font-size: 11.5px; margin-bottom: 14px;"></div>
+            <div style="display: flex; justify-content: flex-end; gap: 8px; padding-top: 8px; border-top: 1px solid #e2e8f0;">
+                <button type="button" onclick="closeDeleteModal()" class="btn-access" style="padding: 6px 14px;">Cancel</button>
+                <button type="submit" id="del_confirm_btn" class="btn-access" style="padding: 6px 16px; font-weight: bold; background: #dc2626; color: #fff; border-color: #991b1b;">
+                    🗑️ Confirm Delete
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
 {% endblock %}
 
 {% block extra_js %}
@@ -433,10 +473,53 @@
         document.getElementById('editModalBackdrop').style.display = 'none';
     }
 
+    function openDeleteModal(pk, name, clinicalRefs, cascadeRefs) {
+        document.getElementById('del_option_name').innerText = '"' + name + '"';
+        document.getElementById('deleteModalForm').action = "{% url 'lookup_manager' category %}delete/" + pk + "/";
+
+        const warnBox = document.getElementById('del_warning_box');
+        const confirmBtn = document.getElementById('del_confirm_btn');
+        if (cascadeRefs > 0) {
+            warnBox.style.display = 'block';
+            warnBox.style.background = '#fee2e2';
+            warnBox.style.border = '1px solid #fca5a5';
+            warnBox.style.color = '#991b1b';
+            warnBox.innerHTML = '<strong>Blocked:</strong> This option has <strong>' + cascadeRefs + '</strong> historical daily stats record(s). Deleting it would erase daily stats history. Use <strong>Inactivate</strong> instead.';
+            confirmBtn.disabled = true;
+            confirmBtn.style.opacity = '0.5';
+            confirmBtn.style.cursor = 'not-allowed';
+        } else if (clinicalRefs > 0) {
+            warnBox.style.display = 'block';
+            warnBox.style.background = '#fef3c7';
+            warnBox.style.border = '1px solid #fcd34d';
+            warnBox.style.color = '#92400e';
+            warnBox.innerHTML = '<strong>Note:</strong> This option is currently linked to <strong>' + clinicalRefs + '</strong> patient/schedule record(s). Deleting it will unlink those references (or use <strong>Inactivate</strong> to keep them intact).';
+            confirmBtn.disabled = false;
+            confirmBtn.style.opacity = '1';
+            confirmBtn.style.cursor = 'pointer';
+        } else {
+            warnBox.style.display = 'none';
+            confirmBtn.disabled = false;
+            confirmBtn.style.opacity = '1';
+            confirmBtn.style.cursor = 'pointer';
+        }
+
+        document.getElementById('deleteModalBackdrop').style.display = 'flex';
+    }
+
+    function closeDeleteModal() {
+        document.getElementById('deleteModalBackdrop').style.display = 'none';
+    }
+
     // Close on backdrop click
     document.getElementById('editModalBackdrop').addEventListener('click', function(e) {
         if (e.target === this) {
             closeEditModal();
+        }
+    });
+    document.getElementById('deleteModalBackdrop').addEventListener('click', function(e) {
+        if (e.target === this) {
+            closeDeleteModal();
         }
     });
 

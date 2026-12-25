@@ -1058,7 +1058,7 @@ def bulk_emergency_slot_action_view(request):
 
 
 
-def chunk_machine_schedules(schedules, max_first=34, max_other=36):
+def chunk_machine_schedules(schedules, max_first=30, max_other=32):
     """
     Paginates schedules per machine dynamically to maximize page space utilization:
     - If total <= max_first (34 rows): 1 single page, page_label is None (no page count displayed).
@@ -2125,16 +2125,25 @@ def get_print_schedule_data(request):
         m_pages = chunk_machine_schedules(m_schedules)
         
         # Annotate schedules for HTML display & date merging
+        date_fmt = getattr(config, 'table_date_format', '%d.%m.%y') or '%d.%m.%y'
+        max_pt = int(getattr(config, 'col_max_chars_patient', 18) or 18)
+        max_diag = int(getattr(config, 'col_max_chars_diagnosis', 15) or 15)
+        max_cons = int(getattr(config, 'col_max_chars_consultant', 13) or 13)
+        max_jr = int(getattr(config, 'col_max_chars_jr', 18) or 18)
         for page in m_pages:
             cur_d = None
             grp_start_s = None
             grp_count = 0
             for s in page['schedules']:
-                d_str = s.date_of_start.strftime("%d-%b-%y") if s.date_of_start else '-'
+                d_str = s.date_of_start.strftime(date_fmt) if s.date_of_start else '-'
                 s.formatted_date = d_str
                 s.patient_name_title = format_title_case(s.patient.pt_name)
+                s.patient_name_short = s.patient_name_title.replace('\n', ' ').strip()[:max_pt]
                 s.diagnosis_title = format_title_case(s.patient.diagnosis)
+                s.diagnosis_short = s.diagnosis_title.replace('\n', ' ').strip()[:max_diag]
                 s.consultant_name_title = s.patient.primary_consultant.name if s.patient.primary_consultant else '-'
+                s.consultant_short = s.consultant_name_title.replace('\n', ' ').strip()[:max_cons]
+                s.jr_short = (s.jr_resident or '-').replace('\n', ' ').strip()[:max_jr]
                 st_val = ''
                 if s.special_technique and s.special_technique.name.strip().lower() not in ['none', '', '-']:
                     st_val = s.special_technique.name.strip()
@@ -2161,6 +2170,17 @@ def get_print_schedule_data(request):
             'total_pages': len(m_pages),
         })
 
+    from apps.reports.print_config_utils import get_teletherapy_col_widths_pt, scale_widths
+
+    margin_l_cm = float(getattr(config, 'page_margin_left_cm', 2.0) or 2.0)
+    margin_r_cm = float(getattr(config, 'page_margin_right_cm', 2.0) or 2.0)
+    usable_w_mm = round((21.0 - margin_l_cm - margin_r_cm) * 10.0, 2)
+    usable_w_pt = 595.28 - (margin_l_cm + margin_r_cm) * 28.3464567
+    col_pts = get_teletherapy_col_widths_pt(config, usable_w_pt)
+    col_mm = scale_widths(col_pts, usable_w_mm)
+
+    from apps.reports.print_config_utils import build_print_font_styles, format_ref_code_with_year
+
     now_dt = datetime.now()
     return {
         'modality': modality,
@@ -2177,6 +2197,9 @@ def get_print_schedule_data(request):
         'now_time_str': now_dt.strftime("%H:%M"),
         'now_date_str': now_dt.strftime("%d %B %Y"),
         'config': config,
+        'ref_code_display': format_ref_code_with_year(config.ref_code_prefix, today),
+        'font_styles': build_print_font_styles(config),
+        'html_col_widths_mm': col_mm,
         'signing_authority': signing_authority,
         'designation': designation,
         'copy_to_list': copy_to_list,
@@ -2239,6 +2262,18 @@ def ensure_calibri_registered():
     return ('Helvetica', 'Helvetica-Bold')
 
 
+def clip_text_to_cell(text, max_chars, col_width, font_name, font_size=8, h_pad=2.5):
+    """Hard-cuts cell text at max_chars and exact font point width so text never spills past cell borders."""
+    from reportlab.pdfbase import pdfmetrics
+    s = str(text or '').replace('\n', ' ').strip()
+    if max_chars:
+        s = s[:max_chars]
+    max_w = col_width - (2.0 * h_pad) - 0.5
+    while len(s) > 1 and pdfmetrics.stringWidth(s, font_name, font_size) > max_w:
+        s = s[:-1]
+    return s
+
+
 def generate_technician_sheet_pdf(data):
     """
     Generates an official KMIO Radiation Therapy Technician Information Sheet PDF
@@ -2255,18 +2290,25 @@ def generate_technician_sheet_pdf(data):
     from reportlab.pdfgen import canvas
     import io
 
+    from apps.reports.print_config_utils import get_teletherapy_col_widths_pt
+
     config = data.get('config') or PrintTemplateConfig.get_active()
     buffer = io.BytesIO()
 
-    margin_cm = config.page_margin_cm or 2.5
-    margin_25mm = margin_cm * cm
+    margin_top = float(getattr(config, 'page_margin_cm', 2.5) or 2.5) * cm
+    margin_bottom = float(getattr(config, 'page_margin_bottom_cm', 2.5) or 2.5) * cm
+    margin_left = float(getattr(config, 'page_margin_left_cm', 2.0) or 2.0) * cm
+    margin_right = float(getattr(config, 'page_margin_right_cm', 2.0) or 2.0) * cm
+    footer_y = float(getattr(config, 'footer_bottom_cm', 1.4) or 1.4) * cm
+    usable_w = A4[0] - margin_left - margin_right
+
     doc = SimpleDocTemplate(
         buffer,
         pagesize=A4,
-        leftMargin=margin_25mm,
-        rightMargin=margin_25mm,
-        topMargin=margin_25mm,
-        bottomMargin=margin_25mm
+        leftMargin=margin_left,
+        rightMargin=margin_right,
+        topMargin=margin_top,
+        bottomMargin=margin_bottom
     )
 
     canvas_pages_meta = []
@@ -2276,6 +2318,8 @@ def generate_technician_sheet_pdf(data):
                 'page_label': page['page_label'],
                 'box_title': sheet['box_title'],
             })
+
+    f_footer = float(getattr(config, 'font_footer_pt', 7.5) or 7.5)
 
     class NumberedCanvas(canvas.Canvas):
         def __init__(self, *args, **kwargs):
@@ -2290,44 +2334,61 @@ def generate_technician_sheet_pdf(data):
             for page_idx, state in enumerate(self._saved_page_states):
                 self.__dict__.update(state)
                 self.saveState()
-                self.setFont('Helvetica', 7.5)
+                self.setFont('Helvetica', f_footer)
                 self.setFillColor(colors.HexColor('#222222'))
-                self.drawString(margin_25mm, 1.4 * cm, f"Report Generated on:   {data['now_time_str']}    {data['now_date_str']}")
+                self.drawString(margin_left, footer_y, f"Report Generated on:   {data['now_time_str']}    {data['now_date_str']}")
                 if page_idx < len(canvas_pages_meta):
                     lbl = canvas_pages_meta[page_idx].get('page_label')
                     if lbl:
-                        self.drawRightString(A4[0] - margin_25mm, 1.4 * cm, lbl)
+                        self.drawRightString(A4[0] - margin_right, footer_y, lbl)
                 self.restoreState()
                 super().showPage()
             super().save()
 
     tbl_font, tbl_font_bold = ensure_calibri_registered()
+    from apps.reports.print_config_utils import build_print_font_styles, format_ref_code_with_year
+    f = build_print_font_styles(config)
 
     styles = getSampleStyleSheet()
-    title_style = ParagraphStyle('KMIO_Title', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=11, alignment=1, leading=13)
-    dept_style = ParagraphStyle('KMIO_Dept', parent=styles['Normal'], fontName='Helvetica-BoldOblique', fontSize=10, alignment=1, leading=12)
-    sub_style = ParagraphStyle('KMIO_Sub', parent=styles['Normal'], fontName='Helvetica-Oblique', fontSize=8.5, alignment=1, leading=10)
-    box_style = ParagraphStyle('KMIO_Box', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=10, alignment=1, leading=12)
-    left_ref_style = ParagraphStyle('KMIO_LeftRef', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=8.5, leading=10)
-    date_style = ParagraphStyle('KMIO_Date', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=8.5, alignment=2, leading=10)
+    title_style = ParagraphStyle('KMIO_Title', parent=styles['Normal'], fontName=f['title']['pdf_font'], fontSize=f['title']['size_pt'], alignment=1, leading=float(getattr(config, 'leading_title_pt', 13) or 13))
+    dept_style = ParagraphStyle('KMIO_Dept', parent=styles['Normal'], fontName=f['dept']['pdf_font'], fontSize=f['dept']['size_pt'], alignment=1, leading=float(getattr(config, 'leading_dept_pt', 12) or 12))
+    sub_style = ParagraphStyle('KMIO_Sub', parent=styles['Normal'], fontName=f['subtitle']['pdf_font'], fontSize=f['subtitle']['size_pt'], alignment=1, leading=float(getattr(config, 'leading_subtitle_pt', 10) or 10))
+    box_style = ParagraphStyle('KMIO_Box', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=float(getattr(config, 'font_machine_box_pt', 10) or 10), alignment=1, leading=float(getattr(config, 'leading_machine_box_pt', 12) or 12))
+    left_ref_style = ParagraphStyle('KMIO_LeftRef', parent=styles['Normal'], fontName=f['ref_date']['pdf_font'], fontSize=f['ref_date']['size_pt'], leading=float(getattr(config, 'leading_ref_date_pt', 10) or 10))
+    date_style = ParagraphStyle('KMIO_Date', parent=styles['Normal'], fontName=f['ref_date']['pdf_font'], fontSize=f['ref_date']['size_pt'], alignment=2, leading=float(getattr(config, 'leading_ref_date_pt', 10) or 10))
     page_num_style = ParagraphStyle('KMIO_PageNum', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=7.5, alignment=2, leading=9, textColor=colors.HexColor('#334155'))
 
-    intro_style = ParagraphStyle('KMIO_Intro', parent=styles['Normal'], fontName='Helvetica', fontSize=7, leading=9.5, alignment=4)
-    sec_title_style = ParagraphStyle('KMIO_SecTitle', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=10, leading=12, alignment=1)
+    intro_style = ParagraphStyle('KMIO_Intro', parent=styles['Normal'], fontName=f['intro']['pdf_font'], fontSize=f['intro']['size_pt'], leading=float(getattr(config, 'leading_intro_pt', 9.5) or 9.5), alignment=4)
+    sec_title_style = ParagraphStyle('KMIO_SecTitle', parent=styles['Normal'], fontName=f['section_title']['pdf_font'], fontSize=f['section_title']['size_pt'], leading=float(getattr(config, 'leading_section_title_pt', 12) or 12), alignment=1)
 
-    th_style = ParagraphStyle('KMIO_TH', parent=styles['Normal'], fontName=tbl_font_bold, fontSize=6.8, leading=8.5, alignment=0)
+    f_th = float(getattr(config, 'font_table_header_pt', 9) or 9)
+    l_th = float(getattr(config, 'leading_table_header_pt', 9) or 9)
+    f_td = float(getattr(config, 'font_table_body_pt', 8) or 8)
+    l_td = float(getattr(config, 'leading_table_body_pt', 8) or 8)
+    v_pad = float(getattr(config, 'row_vertical_padding_pt', 2.0) or 2.0)
+    h_pad = float(getattr(config, 'cell_horizontal_padding_pt', 2.5) or 2.5)
 
-    note_title_style = ParagraphStyle('KMIO_NoteTitle', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=7.5, leading=9)
-    note_text_style = ParagraphStyle('KMIO_NoteText', parent=styles['Normal'], fontName='Helvetica', fontSize=6.5, leading=8.5, alignment=4)
+    th_style = ParagraphStyle('KMIO_TH', parent=styles['Normal'], fontName=tbl_font_bold, fontSize=f_th, leading=l_th, alignment=0)
 
-    copy_style = ParagraphStyle('KMIO_Copy', parent=styles['Normal'], fontName='Helvetica', fontSize=6.5, leading=8.5)
-    copy_bold = ParagraphStyle('KMIO_CopyB', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=7, leading=9)
-    sig_name = ParagraphStyle('KMIO_SigName', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=9.5, leading=11, alignment=2)
-    sig_title = ParagraphStyle('KMIO_SigTitle', parent=styles['Normal'], fontName='Helvetica-BoldOblique', fontSize=8, leading=10, alignment=2)
-    sig_dept = ParagraphStyle('KMIO_SigDept', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=8, leading=10, alignment=2)
+    l_notes = float(getattr(config, 'leading_notes_pt', 8) or 8)
+    note_title_style = ParagraphStyle('KMIO_NoteTitle', parent=styles['Normal'], fontName=f['notes_title']['pdf_font'], fontSize=f['notes_title']['size_pt'], leading=l_notes)
+    note_text_style = ParagraphStyle('KMIO_NoteText', parent=styles['Normal'], fontName=f['notes_body']['pdf_font'], fontSize=f['notes_body']['size_pt'], leading=l_notes, alignment=4)
+
+    l_copy = float(getattr(config, 'leading_copy_pt', 8.5) or 8.5)
+    copy_style = ParagraphStyle('KMIO_Copy', parent=styles['Normal'], fontName=f['copy_body']['pdf_font'], fontSize=f['copy_body']['size_pt'], leading=l_copy)
+    copy_bold = ParagraphStyle('KMIO_CopyB', parent=styles['Normal'], fontName=f['copy_title']['pdf_font'], fontSize=f['copy_title']['size_pt'], leading=l_copy + 0.5)
+    sig_name = ParagraphStyle('KMIO_SigName', parent=styles['Normal'], fontName=f['sig_name']['pdf_font'], fontSize=f['sig_name']['size_pt'], leading=11, alignment=2)
+    sig_title = ParagraphStyle('KMIO_SigTitle', parent=styles['Normal'], fontName=f['sig_desig']['pdf_font'], fontSize=f['sig_desig']['size_pt'], leading=10, alignment=2)
+    sig_dept = ParagraphStyle('KMIO_SigDept', parent=styles['Normal'], fontName=f['sig_dept']['pdf_font'], fontSize=f['sig_dept']['size_pt'], leading=10, alignment=2)
 
     story = []
-    col_widths = [35, 17, 46, 24, 60, 45, 75, 25, 73, 49.5]
+    col_widths = get_teletherapy_col_widths_pt(config, usable_w)
+    ht_center_w = max(120.0, usable_w - 200.0)
+    date_fmt = getattr(config, 'table_date_format', '%d.%m.%y') or '%d.%m.%y'
+    max_pt = int(getattr(config, 'col_max_chars_patient', 18) or 18)
+    max_diag = int(getattr(config, 'col_max_chars_diagnosis', 15) or 15)
+    max_cons = int(getattr(config, 'col_max_chars_consultant', 13) or 13)
+    max_jr = int(getattr(config, 'col_max_chars_jr', 18) or 18)
 
     is_first_page_of_doc = True
     for sheet in data['sheets']:
@@ -2353,7 +2414,7 @@ def generate_technician_sheet_pdf(data):
 
             header_data = [
                 [
-                    Paragraph(config.ref_code_prefix, left_ref_style),
+                    Paragraph(format_ref_code_with_year(config.ref_code_prefix), left_ref_style),
                     [
                         Paragraph(config.header_line_1, title_style),
                         Spacer(1, 1),
@@ -2364,7 +2425,7 @@ def generate_technician_sheet_pdf(data):
                     right_cell
                 ]
             ]
-            ht = Table(header_data, colWidths=[100, 253.5, 100])
+            ht = Table(header_data, colWidths=[100, ht_center_w, 100])
             ht.setStyle(TableStyle([
                 ('VALIGN', (0,0), (-1,-1), 'TOP'),
                 ('LEFTPADDING', (0,0), (-1,-1), 0),
@@ -2400,7 +2461,7 @@ def generate_technician_sheet_pdf(data):
                     Paragraph('Patient name', th_style),
                     Paragraph('Phone No.', th_style),
                     Paragraph('Diagnosis', th_style),
-                    Paragraph('★', th_star_style),
+                    Paragraph('<font name="ZapfDingbats" size="10">H</font>', th_star_style),
                     Paragraph('Primary Consultant', th_style),
                     Paragraph('Junior Resident', th_style),
                 ]
@@ -2408,18 +2469,18 @@ def generate_technician_sheet_pdf(data):
 
             if page['schedules']:
                 for s in page['schedules']:
-                    d_str = s.date_of_start.strftime("%d-%b-%y") if s.date_of_start else '-'
-                    sh_str = str(s.shift.name if s.shift else '-').strip()
-                    mr_str = str(s.patient.mr_no)
-                    rt_str = str(s.patient.rt_no or '-')
-                    pt_str = format_title_case(s.patient.pt_name).replace('\n', ' ').strip()[:18]
-                    ph_str = str(s.patient.phone_no or '-')
-                    diag_str = format_title_case(s.patient.diagnosis).replace('\n', ' ').strip()[:28]
+                    d_str = s.date_of_start.strftime(date_fmt) if s.date_of_start else '-'
+                    sh_str = clip_text_to_cell(s.shift.name if s.shift else '-', 6, col_widths[1], tbl_font, f_td, h_pad)
+                    mr_str = clip_text_to_cell(s.patient.mr_no, 16, col_widths[2], tbl_font, f_td, h_pad)
+                    rt_str = clip_text_to_cell(s.patient.rt_no or '-', 10, col_widths[3], tbl_font, f_td, h_pad)
+                    pt_str = clip_text_to_cell(format_title_case(s.patient.pt_name), max_pt, col_widths[4], tbl_font, f_td, h_pad)
+                    ph_str = clip_text_to_cell(s.patient.phone_no or '-', 15, col_widths[5], tbl_font, f_td, h_pad)
+                    diag_str = clip_text_to_cell(format_title_case(s.patient.diagnosis), max_diag, col_widths[6], tbl_font, f_td, h_pad)
                     st_str = ''
                     if s.special_technique and s.special_technique.name.strip().lower() not in ['none', '', '-']:
-                        st_str = s.special_technique.name.strip()
-                    cons_str = str(s.patient.primary_consultant.name if s.patient.primary_consultant else '-').replace('\n', ' ').strip()[:20]
-                    jr_str = str(s.jr_resident or '-').replace('\n', ' ').strip()[:15]
+                        st_str = clip_text_to_cell(s.special_technique.name, 8, col_widths[7], tbl_font, f_td, h_pad)
+                    cons_str = clip_text_to_cell(s.patient.primary_consultant.name if s.patient.primary_consultant else '-', max_cons, col_widths[8], tbl_font, f_td, h_pad)
+                    jr_str = clip_text_to_cell(s.jr_resident or '-', max_jr, col_widths[9], tbl_font, f_td, h_pad)
 
                     table_rows.append([
                         d_str, sh_str, mr_str, rt_str, pt_str, ph_str, diag_str, st_str, cons_str, jr_str
@@ -2430,7 +2491,6 @@ def generate_technician_sheet_pdf(data):
                     '', '', '', '', '', '', '', '', ''
                 ])
 
-            v_pad = config.row_vertical_padding_pt if (config.row_vertical_padding_pt and config.row_vertical_padding_pt <= 2.2) else 1.6
             pt_table = Table(table_rows, colWidths=col_widths)
             ts = [
                 ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#cbd5e1')),
@@ -2440,12 +2500,12 @@ def generate_technician_sheet_pdf(data):
                 ('INNERGRID', (0,0), (-1,-1), 0.5, colors.HexColor('#94a3b8')),
                 ('BOX', (0,0), (-1,-1), 1, colors.HexColor('#64748b')),
                 ('FONTNAME', (0,1), (-1,-1), tbl_font),
-                ('FONTSIZE', (0,1), (-1,-1), 6.6),
-                ('LEADING', (0,1), (-1,-1), 8),
+                ('FONTSIZE', (0,1), (-1,-1), f_td),
+                ('LEADING', (0,1), (-1,-1), l_td),
                 ('TOPPADDING', (0,0), (-1,-1), v_pad),
                 ('BOTTOMPADDING', (0,0), (-1,-1), v_pad),
-                ('LEFTPADDING', (0,0), (-1,-1), 2),
-                ('RIGHTPADDING', (0,0), (-1,-1), 2),
+                ('LEFTPADDING', (0,0), (-1,-1), h_pad),
+                ('RIGHTPADDING', (0,0), (-1,-1), h_pad),
             ]
             if not page['schedules']:
                 ts.append(('SPAN', (0,1), (-1,1)))
@@ -2459,7 +2519,7 @@ def generate_technician_sheet_pdf(data):
                 start_r = None
                 for idx, s in enumerate(page['schedules']):
                     r_idx = idx + 1
-                    d_str = s.date_of_start.strftime("%d-%b-%y") if s.date_of_start else '-'
+                    d_str = s.date_of_start.strftime(date_fmt) if s.date_of_start else '-'
                     if d_str != cur_d:
                         if cur_d is not None and start_r is not None and (r_idx - 1) > start_r:
                             date_spans.append((start_r, r_idx - 1))
@@ -2499,7 +2559,7 @@ def generate_technician_sheet_pdf(data):
                 Paragraph(config.department_signature_line, sig_dept),
             ]
 
-            bottom_table = Table([[copy_to_flowables, sig_flowables]], colWidths=[253.5, 200])
+            bottom_table = Table([[copy_to_flowables, sig_flowables]], colWidths=[max(140.0, usable_w - 200.0), 200])
             bottom_table.setStyle(TableStyle([
                 ('VALIGN', (0,0), (-1,-1), 'BOTTOM'),
                 ('LEFTPADDING', (0,0), (-1,-1), 0),
@@ -2566,69 +2626,18 @@ def print_template_settings_view(request):
         messages.error(request, "Access restricted. Only Administrators can configure printout templates, layout and texts.")
         return redirect('dashboard')
 
+    from apps.reports.print_config_utils import apply_post_to_print_config, build_print_font_styles, format_ref_code_with_year, reset_print_config_defaults
+
     config = PrintTemplateConfig.get_active()
     active_template = request.GET.get('template') or request.POST.get('active_template') or 'regular'
     active_template = active_template.strip().lower()
-    if active_template not in ['regular', 'emergency', 'brachy']:
+    if active_template not in ['regular', 'emergency', 'brachy', 'rtt_stats']:
         active_template = 'regular'
 
     if request.method == 'POST':
         action = request.POST.get('action')
         if action == 'reset_defaults':
-            config.ref_code_prefix = 'KMIO/DRO/        /20___'
-            config.header_line_1 = 'KIDWAI MEMORIAL INSTITUTE OF ONCOLOGY'
-            config.header_line_2 = 'Department of Radiation Oncology'
-            config.header_line_3 = 'Radiation Therapy Technician information sheet'
-            config.emergency_header_line_3 = 'Radiation Therapy Technician information sheet'
-            config.intro_paragraph = (
-                "The scheduled patient lists are handed over to Chief Radiotherapy Technologist RTTs posted in the "
-                "respective machines to start radiotherapy for the new patients as scheduled in the table below. "
-                "The following are the list of the new patients for whom radiotherapy is to be started on the respective "
-                "dates. RTTs are required to perf the necessary procedures as per instructions on the RT chart, "
-                "including setup and verification"
-            )
-            config.table_section_title = "New Patient starts from {start_date} to {end_date}"
-            config.emergency_intro_paragraph = (
-                "The scheduled patient lists are handed over to Chief Radiotherapy Technologists and RTTs posted in the "
-                "respective machines to start radiotherapy for the new patients as scheduled in the table below. "
-                "The following are the list of the patients for whom radiotherapy is to be started on an emergency basis on the respective "
-                "dates. RTTs are required to perofrm the necessary procedures as per instructions on the RT chart, "
-                "including setup and verification"
-            )
-            config.emergency_table_title = "Emergency/Vacant Slot list"
-            config.note_paragraph_1 = (
-                "Both the Consultant Radiation oncologist and the Radiation Physicist should have signed and dated the "
-                "RT Chart and ensure that informed written consent should be signed by the patient and his/her attendant."
-            )
-            config.note_paragraph_2 = (
-                "The Radiation Oncologist and Physicist are requested to attend to new patients setup as per schedule in each shift. "
-                "Time allocation for starting of new patients on RT to be utilised efficiently without disruption to ongoing treatments in the respective machines"
-            )
-            config.copy_to_recipients = (
-                "1. HOD Physics/Faculty concerned for setup verification\n"
-                "2. HOU RT I/II/III/ Faculty concerned for setup inspection and verification\n"
-                "3. Chief Radiotherapy technologist\n"
-                "4. RTT of concerned shift to start the RT for patients mentioned in the above list\n"
-                "5. Machine Notice board"
-            )
-            config.default_signing_authority = "Dr. Naveen T"
-            config.default_designation = "Professor and Head of the Department"
-            config.department_signature_line = "Department of Radiation Oncology"
-            config.page_margin_cm = 2.5
-            config.row_vertical_padding_pt = 2.7
-            if active_template == 'brachy':
-                config.brachy_ot_header_line_1 = 'KIDWAI MEMORIAL INSTITUTE OF ONCOLOGY, BANGALORE.'
-                config.brachy_ot_header_line_2 = 'DEPARTMENT OF RADIATION ONCOLOGY UNIT-III'
-                config.brachy_ot_header_line_3 = 'OT LIST AS ON {date}'
-                config.brachy_ot_copy_to = (
-                    "1-The Prof. & HOD., Radiation Physics,\n"
-                    "2. THE PROF & HOD RADIATION PHYSICS\n"
-                    "3.S/N. Brachytherapy,\n"
-                    "4.Office copy"
-                )
-                config.brachy_ot_default_signing_authority = "DR. NAVEEN T"
-                config.brachy_ot_default_designation = "HOD & HOU RT III"
-                config.brachy_ot_department_line = "Department of Radiation Oncology"
+            reset_print_config_defaults(config)
             config.save()
 
             AuditLog.objects.create(
@@ -2640,53 +2649,23 @@ def print_template_settings_view(request):
             messages.success(request, "Printout template and layout reset to institutional defaults successfully!")
             return redirect(f"{reverse('print_template_settings')}?template={active_template}")
 
-        # Normal Save
-        config.ref_code_prefix = request.POST.get('ref_code_prefix', config.ref_code_prefix).strip()
-        config.header_line_1 = request.POST.get('header_line_1', config.header_line_1).strip()
-        config.header_line_2 = request.POST.get('header_line_2', config.header_line_2).strip()
-        config.header_line_3 = request.POST.get('header_line_3', config.header_line_3).strip()
-        config.emergency_header_line_3 = request.POST.get('emergency_header_line_3', config.emergency_header_line_3).strip()
-        config.intro_paragraph = request.POST.get('intro_paragraph', config.intro_paragraph).strip()
-        config.table_section_title = request.POST.get('table_section_title', config.table_section_title).strip()
-        config.emergency_intro_paragraph = request.POST.get('emergency_intro_paragraph', config.emergency_intro_paragraph).strip()
-        config.emergency_table_title = request.POST.get('emergency_table_title', config.emergency_table_title).strip()
-        config.note_paragraph_1 = request.POST.get('note_paragraph_1', config.note_paragraph_1).strip()
-        config.note_paragraph_2 = request.POST.get('note_paragraph_2', config.note_paragraph_2).strip()
-        config.copy_to_recipients = request.POST.get('copy_to_recipients', config.copy_to_recipients).strip()
-        config.default_signing_authority = resolve_signing_authority(request.POST.get('default_signing_authority', config.default_signing_authority).strip())
-        config.default_designation = request.POST.get('default_designation', config.default_designation).strip()
-        config.department_signature_line = request.POST.get('department_signature_line', config.department_signature_line).strip()
-        if active_template == 'brachy':
-            config.brachy_ot_header_line_1 = request.POST.get('brachy_ot_header_line_1', config.brachy_ot_header_line_1).strip()
-            config.brachy_ot_header_line_2 = request.POST.get('brachy_ot_header_line_2', config.brachy_ot_header_line_2).strip()
-            config.brachy_ot_header_line_3 = request.POST.get('brachy_ot_header_line_3', config.brachy_ot_header_line_3).strip()
-            config.brachy_ot_copy_to = request.POST.get('brachy_ot_copy_to', config.brachy_ot_copy_to).strip()
-            config.brachy_ot_default_signing_authority = resolve_signing_authority(request.POST.get('brachy_ot_default_signing_authority', config.brachy_ot_default_signing_authority).strip())
-            config.brachy_ot_default_designation = request.POST.get('brachy_ot_default_designation', config.brachy_ot_default_designation).strip()
-            config.brachy_ot_department_line = request.POST.get('brachy_ot_department_line', config.brachy_ot_department_line).strip()
-        try:
-            config.page_margin_cm = float(request.POST.get('page_margin_cm', 2.5))
-        except (ValueError, TypeError):
-            config.page_margin_cm = 2.5
-        try:
-            config.row_vertical_padding_pt = float(request.POST.get('row_vertical_padding_pt', 2.7))
-        except (ValueError, TypeError):
-            config.row_vertical_padding_pt = 2.7
-
+        # Normal Save (apply all dynamic layout, typography, date format, margin & text settings)
+        apply_post_to_print_config(config, request.POST)
         config.save()
 
         AuditLog.objects.create(
             user=request.user,
             action="PRINT_TEMPLATE_UPDATE",
-            details=f"Updated printout template ({active_template}) headers, layout ({config.page_margin_cm}cm, {config.row_vertical_padding_pt}pt) and texts",
+            details=f"Updated printout template ({active_template}) headers, layout (T:{config.page_margin_cm}cm L:{config.page_margin_left_cm}cm R:{config.page_margin_right_cm}cm, pad:{config.row_vertical_padding_pt}pt/{config.cell_horizontal_padding_pt}pt, th:{config.font_table_header_pt}pt, td:{config.font_table_body_pt}pt) and texts",
             ip_address=request.META.get('REMOTE_ADDR')
         )
-        if active_template == 'regular':
-            template_label = "Regular Scheduler"
-        elif active_template == 'emergency':
-            template_label = "Emergency Slot"
-        else:
-            template_label = "Brachytherapy OT List" 
+        template_labels = {
+            'regular': 'Regular Scheduler',
+            'emergency': 'Emergency Slot',
+            'brachy': 'Brachytherapy OT List',
+            'rtt_stats': 'RTT Daily Machine Stats Report',
+        }
+        template_label = template_labels.get(active_template, 'Printout Template')
         messages.success(request, f"Printout template texts and layout for '{template_label}' successfully saved!")
         return redirect(f"{reverse('print_template_settings')}?template={active_template}")
 
@@ -2697,11 +2676,45 @@ def print_template_settings_view(request):
 
     context = {
         'config': config,
+        'ref_code_display': format_ref_code_with_year(config.ref_code_prefix),
+        'font_styles': build_print_font_styles(config),
+        'font_choices': PrintTemplateConfig.FONT_FAMILY_CHOICES,
         'consultant_options': consultant_options,
         'designations': designations,
         'active_template': active_template,
+        'date_format_choices': PrintTemplateConfig.DATE_FORMAT_CHOICES,
     }
     return render(request, 'reports/print_template_settings.html', context)
+
+
+@login_required
+def print_template_sample_pdf_view(request):
+    """
+    Generates a live Sample Preview PDF for any printout template ('regular', 'emergency', 'brachy', 'rtt_stats').
+    Overlays unsaved POST/GET parameters onto a transient PrintTemplateConfig copy without altering the saved DB record.
+    """
+    if not is_admin_only(request.user):
+        messages.error(request, "Access restricted. Only Administrators can preview template PDFs.")
+        return redirect('dashboard')
+
+    import copy
+    from apps.reports.print_config_utils import apply_post_to_print_config, generate_sample_preview_pdf
+
+    base_cfg = PrintTemplateConfig.get_active()
+    sample_cfg = copy.copy(base_cfg)
+
+    params = request.POST if request.method == 'POST' else request.GET
+    tmpl = (params.get('template') or params.get('active_template') or 'regular').strip().lower()
+    if tmpl not in ('regular', 'emergency', 'brachy', 'rtt_stats'):
+        tmpl = 'regular'
+
+    if params:
+        apply_post_to_print_config(sample_cfg, params)
+
+    pdf_bytes = generate_sample_preview_pdf(tmpl, sample_cfg)
+    response = HttpResponse(pdf_bytes, content_type='application/pdf')
+    response['Content-Disposition'] = f'inline; filename="KMIO_Sample_Preview_{tmpl}.pdf"'
+    return response
 
 
 # ==============================================================================
@@ -2820,16 +2833,25 @@ def get_print_emergency_schedule_data(request):
     if is_consolidated:
         m_pages = chunk_machine_schedules(all_schedules)
         # Annotate schedules for HTML display & date merging
+        date_fmt = getattr(config, 'table_date_format', '%d.%m.%y') or '%d.%m.%y'
+        max_pt = int(getattr(config, 'col_max_chars_patient', 18) or 18)
+        max_diag = int(getattr(config, 'col_max_chars_diagnosis', 15) or 15)
+        max_cons = int(getattr(config, 'col_max_chars_consultant', 13) or 13)
+        max_jr = int(getattr(config, 'col_max_chars_jr', 18) or 18)
         for page in m_pages:
             cur_d = None
             grp_start_s = None
             grp_count = 0
             for s in page['schedules']:
-                d_str = s.intended_start_date.strftime("%d-%m-%Y") if s.intended_start_date else '-'
+                d_str = s.intended_start_date.strftime(date_fmt) if s.intended_start_date else '-'
                 s.formatted_date = d_str
                 s.patient_name_title = format_title_case(s.patient.pt_name)
+                s.patient_name_short = s.patient_name_title.replace('\n', ' ').strip()[:max_pt]
                 s.diagnosis_title = format_title_case(s.patient.diagnosis)
+                s.diagnosis_short = s.diagnosis_title.replace('\n', ' ').strip()[:max_diag]
                 s.consultant_name_title = s.patient.primary_consultant.name if s.patient.primary_consultant else '-'
+                s.consultant_short = s.consultant_name_title.replace('\n', ' ').strip()[:max_cons]
+                s.jr_short = (s.jr_resident or '-').replace('\n', ' ').strip()[:max_jr]
                 if d_str == cur_d:
                     grp_count += 1
                     s.date_rowspan = 0
@@ -2857,16 +2879,25 @@ def get_print_emergency_schedule_data(request):
         for m in selected_machines:
             m_schedules = [s for s in all_schedules if s.machine_id == m.id]
             m_pages = chunk_machine_schedules(m_schedules)
+            date_fmt = getattr(config, 'table_date_format', '%d.%m.%y') or '%d.%m.%y'
+            max_pt = int(getattr(config, 'col_max_chars_patient', 18) or 18)
+            max_diag = int(getattr(config, 'col_max_chars_diagnosis', 15) or 15)
+            max_cons = int(getattr(config, 'col_max_chars_consultant', 13) or 13)
+            max_jr = int(getattr(config, 'col_max_chars_jr', 18) or 18)
             for page in m_pages:
                 cur_d = None
                 grp_start_s = None
                 grp_count = 0
                 for s in page['schedules']:
-                    d_str = s.intended_start_date.strftime("%d-%m-%Y") if s.intended_start_date else '-'
+                    d_str = s.intended_start_date.strftime(date_fmt) if s.intended_start_date else '-'
                     s.formatted_date = d_str
                     s.patient_name_title = format_title_case(s.patient.pt_name)
+                    s.patient_name_short = s.patient_name_title.replace('\n', ' ').strip()[:max_pt]
                     s.diagnosis_title = format_title_case(s.patient.diagnosis)
+                    s.diagnosis_short = s.diagnosis_title.replace('\n', ' ').strip()[:max_diag]
                     s.consultant_name_title = s.patient.primary_consultant.name if s.patient.primary_consultant else '-'
+                    s.consultant_short = s.consultant_name_title.replace('\n', ' ').strip()[:max_cons]
+                    s.jr_short = (s.jr_resident or '-').replace('\n', ' ').strip()[:max_jr]
                     if d_str == cur_d:
                         grp_count += 1
                         s.date_rowspan = 0
@@ -2890,6 +2921,15 @@ def get_print_emergency_schedule_data(request):
                 'total_pages': len(m_pages),
             })
 
+    from apps.reports.print_config_utils import build_print_font_styles, format_ref_code_with_year, get_emergency_col_widths_pt, scale_widths
+
+    margin_l_cm = float(getattr(config, 'page_margin_left_cm', 2.0) or 2.0)
+    margin_r_cm = float(getattr(config, 'page_margin_right_cm', 2.0) or 2.0)
+    usable_w_mm = round((21.0 - margin_l_cm - margin_r_cm) * 10.0, 2)
+    usable_w_pt = 595.28 - (margin_l_cm + margin_r_cm) * 28.3464567
+    em_col_pts = get_emergency_col_widths_pt(config, usable_w_pt)
+    em_col_mm = scale_widths(em_col_pts, usable_w_mm)
+
     now_dt = datetime.now()
     return {
         'modality': modality,
@@ -2906,6 +2946,9 @@ def get_print_emergency_schedule_data(request):
         'now_time_str': now_dt.strftime("%H:%M"),
         'now_date_str': now_dt.strftime("%d %B %Y"),
         'config': config,
+        'ref_code_display': format_ref_code_with_year(config.ref_code_prefix, today),
+        'font_styles': build_print_font_styles(config),
+        'html_col_widths_mm': em_col_mm,
         'signing_authority': signing_authority,
         'designation': designation,
         'copy_to_list': copy_to_list,
@@ -2936,18 +2979,25 @@ def generate_emergency_sheet_pdf(data):
     from reportlab.pdfgen import canvas
     import io
 
+    from apps.reports.print_config_utils import get_emergency_col_widths_pt
+
     config = data.get('config') or PrintTemplateConfig.get_active()
     buffer = io.BytesIO()
 
-    margin_cm = config.page_margin_cm or 2.5
-    margin_25mm = margin_cm * cm
+    margin_top = float(getattr(config, 'page_margin_cm', 2.5) or 2.5) * cm
+    margin_bottom = float(getattr(config, 'page_margin_bottom_cm', 2.5) or 2.5) * cm
+    margin_left = float(getattr(config, 'page_margin_left_cm', 2.0) or 2.0) * cm
+    margin_right = float(getattr(config, 'page_margin_right_cm', 2.0) or 2.0) * cm
+    footer_y = float(getattr(config, 'footer_bottom_cm', 1.4) or 1.4) * cm
+    usable_w = A4[0] - margin_left - margin_right
+
     doc = SimpleDocTemplate(
         buffer,
         pagesize=A4,
-        leftMargin=margin_25mm,
-        rightMargin=margin_25mm,
-        topMargin=margin_25mm,
-        bottomMargin=margin_25mm
+        leftMargin=margin_left,
+        rightMargin=margin_right,
+        topMargin=margin_top,
+        bottomMargin=margin_bottom
     )
 
     canvas_pages_meta = []
@@ -2957,6 +3007,8 @@ def generate_emergency_sheet_pdf(data):
                 'page_label': page['page_label'],
                 'box_title': sheet['box_title'],
             })
+
+    f_footer = float(getattr(config, 'font_footer_pt', 7.5) or 7.5)
 
     class NumberedCanvas(canvas.Canvas):
         def __init__(self, *args, **kwargs):
@@ -2971,45 +3023,61 @@ def generate_emergency_sheet_pdf(data):
             for page_idx, state in enumerate(self._saved_page_states):
                 self.__dict__.update(state)
                 self.saveState()
-                self.setFont('Helvetica', 7.5)
+                self.setFont('Helvetica', f_footer)
                 self.setFillColor(colors.HexColor('#222222'))
-                self.drawString(margin_25mm, 1.4 * cm, f"Report Generated on:   {data['now_time_str']}    {data['now_date_str']}")
+                self.drawString(margin_left, footer_y, f"Report Generated on:   {data['now_time_str']}    {data['now_date_str']}")
                 if page_idx < len(canvas_pages_meta):
                     lbl = canvas_pages_meta[page_idx].get('page_label')
                     if lbl:
-                        self.drawRightString(A4[0] - margin_25mm, 1.4 * cm, lbl)
+                        self.drawRightString(A4[0] - margin_right, footer_y, lbl)
                 self.restoreState()
                 super().showPage()
             super().save()
 
     tbl_font, tbl_font_bold = ensure_calibri_registered()
+    from apps.reports.print_config_utils import build_print_font_styles, format_ref_code_with_year
+    f = build_print_font_styles(config)
 
     styles = getSampleStyleSheet()
-    title_style = ParagraphStyle('KMIO_Title', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=11, alignment=1, leading=13)
-    dept_style = ParagraphStyle('KMIO_Dept', parent=styles['Normal'], fontName='Helvetica-BoldOblique', fontSize=10, alignment=1, leading=12)
-    sub_style = ParagraphStyle('KMIO_Sub', parent=styles['Normal'], fontName='Helvetica-Oblique', fontSize=8.5, alignment=1, leading=10)
-    box_style = ParagraphStyle('KMIO_Box', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=9.5, alignment=1, leading=11)
-    left_ref_style = ParagraphStyle('KMIO_LeftRef', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=8.5, leading=10)
-    date_style = ParagraphStyle('KMIO_Date', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=8.5, alignment=2, leading=10)
+    title_style = ParagraphStyle('KMIO_Title', parent=styles['Normal'], fontName=f['title']['pdf_font'], fontSize=f['title']['size_pt'], alignment=1, leading=float(getattr(config, 'leading_title_pt', 13) or 13))
+    dept_style = ParagraphStyle('KMIO_Dept', parent=styles['Normal'], fontName=f['dept']['pdf_font'], fontSize=f['dept']['size_pt'], alignment=1, leading=float(getattr(config, 'leading_dept_pt', 12) or 12))
+    sub_style = ParagraphStyle('KMIO_Sub', parent=styles['Normal'], fontName=f['em_subtitle']['pdf_font'], fontSize=f['em_subtitle']['size_pt'], alignment=1, leading=float(getattr(config, 'leading_subtitle_pt', 10) or 10))
+    box_style = ParagraphStyle('KMIO_Box', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=float(getattr(config, 'font_machine_box_pt', 10) or 10), alignment=1, leading=float(getattr(config, 'leading_machine_box_pt', 12) or 12))
+    left_ref_style = ParagraphStyle('KMIO_LeftRef', parent=styles['Normal'], fontName=f['ref_date']['pdf_font'], fontSize=f['ref_date']['size_pt'], leading=float(getattr(config, 'leading_ref_date_pt', 10) or 10))
+    date_style = ParagraphStyle('KMIO_Date', parent=styles['Normal'], fontName=f['ref_date']['pdf_font'], fontSize=f['ref_date']['size_pt'], alignment=2, leading=float(getattr(config, 'leading_ref_date_pt', 10) or 10))
     page_num_style = ParagraphStyle('KMIO_PageNum', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=7.5, alignment=2, leading=9, textColor=colors.HexColor('#334155'))
 
-    intro_style = ParagraphStyle('KMIO_Intro', parent=styles['Normal'], fontName='Helvetica', fontSize=7, leading=9.5, alignment=4)
-    sec_title_style = ParagraphStyle('KMIO_SecTitle', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=10, leading=12, alignment=1)
+    intro_style = ParagraphStyle('KMIO_Intro', parent=styles['Normal'], fontName=f['em_intro']['pdf_font'], fontSize=f['em_intro']['size_pt'], leading=float(getattr(config, 'leading_intro_pt', 9.5) or 9.5), alignment=4)
+    sec_title_style = ParagraphStyle('KMIO_SecTitle', parent=styles['Normal'], fontName=f['em_section_title']['pdf_font'], fontSize=f['em_section_title']['size_pt'], leading=float(getattr(config, 'leading_section_title_pt', 12) or 12), alignment=1)
 
-    th_style = ParagraphStyle('KMIO_TH', parent=styles['Normal'], fontName=tbl_font_bold, fontSize=6.8, leading=8.5, alignment=0)
+    f_th = float(getattr(config, 'font_table_header_pt', 9) or 9)
+    l_th = float(getattr(config, 'leading_table_header_pt', 9) or 9)
+    f_td = float(getattr(config, 'font_table_body_pt', 8) or 8)
+    l_td = float(getattr(config, 'leading_table_body_pt', 8) or 8)
+    v_pad = float(getattr(config, 'row_vertical_padding_pt', 2.0) or 2.0)
+    h_pad = float(getattr(config, 'cell_horizontal_padding_pt', 2.5) or 2.5)
 
-    note_title_style = ParagraphStyle('KMIO_NoteTitle', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=7.5, leading=9)
-    note_text_style = ParagraphStyle('KMIO_NoteText', parent=styles['Normal'], fontName='Helvetica', fontSize=6.5, leading=8.5, alignment=4)
+    th_style = ParagraphStyle('KMIO_TH', parent=styles['Normal'], fontName=tbl_font_bold, fontSize=f_th, leading=l_th, alignment=0)
 
-    copy_style = ParagraphStyle('KMIO_Copy', parent=styles['Normal'], fontName='Helvetica', fontSize=6.5, leading=8.5)
-    copy_bold = ParagraphStyle('KMIO_CopyB', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=7, leading=9)
-    sig_name = ParagraphStyle('KMIO_SigName', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=9.5, leading=11, alignment=2)
-    sig_title = ParagraphStyle('KMIO_SigTitle', parent=styles['Normal'], fontName='Helvetica-BoldOblique', fontSize=8, leading=10, alignment=2)
-    sig_dept = ParagraphStyle('KMIO_SigDept', parent=styles['Normal'], fontName='Helvetica-Bold', fontSize=8, leading=10, alignment=2)
+    l_notes = float(getattr(config, 'leading_notes_pt', 8) or 8)
+    note_title_style = ParagraphStyle('KMIO_NoteTitle', parent=styles['Normal'], fontName=f['notes_title']['pdf_font'], fontSize=f['notes_title']['size_pt'], leading=l_notes)
+    note_text_style = ParagraphStyle('KMIO_NoteText', parent=styles['Normal'], fontName=f['notes_body']['pdf_font'], fontSize=f['notes_body']['size_pt'], leading=l_notes, alignment=4)
+
+    l_copy = float(getattr(config, 'leading_copy_pt', 8.5) or 8.5)
+    copy_style = ParagraphStyle('KMIO_Copy', parent=styles['Normal'], fontName=f['copy_body']['pdf_font'], fontSize=f['copy_body']['size_pt'], leading=l_copy)
+    copy_bold = ParagraphStyle('KMIO_CopyB', parent=styles['Normal'], fontName=f['copy_title']['pdf_font'], fontSize=f['copy_title']['size_pt'], leading=l_copy + 0.5)
+    sig_name = ParagraphStyle('KMIO_SigName', parent=styles['Normal'], fontName=f['sig_name']['pdf_font'], fontSize=f['sig_name']['size_pt'], leading=11, alignment=2)
+    sig_title = ParagraphStyle('KMIO_SigTitle', parent=styles['Normal'], fontName=f['sig_desig']['pdf_font'], fontSize=f['sig_desig']['size_pt'], leading=10, alignment=2)
+    sig_dept = ParagraphStyle('KMIO_SigDept', parent=styles['Normal'], fontName=f['sig_dept']['pdf_font'], fontSize=f['sig_dept']['size_pt'], leading=10, alignment=2)
 
     story = []
-    # Usable width: 453.5 pt on A4 with 2.5cm margins
-    col_widths = [50, 52, 72, 98, 80, 55, 46.5]
+    col_widths = get_emergency_col_widths_pt(config, usable_w)
+    ht_center_w = max(120.0, usable_w - 200.0)
+    date_fmt = getattr(config, 'table_date_format', '%d.%m.%y') or '%d.%m.%y'
+    max_pt = int(getattr(config, 'col_max_chars_patient', 18) or 18)
+    max_diag = int(getattr(config, 'col_max_chars_diagnosis', 15) or 15)
+    max_cons = int(getattr(config, 'col_max_chars_consultant', 13) or 13)
+    max_jr = int(getattr(config, 'col_max_chars_jr', 18) or 18)
 
     is_first_page_of_doc = True
     for sheet in data['sheets']:
@@ -3035,7 +3103,7 @@ def generate_emergency_sheet_pdf(data):
 
             header_data = [
                 [
-                    Paragraph(config.ref_code_prefix, left_ref_style),
+                    Paragraph(format_ref_code_with_year(config.ref_code_prefix), left_ref_style),
                     [
                         Paragraph(config.header_line_1, title_style),
                         Spacer(1, 1),
@@ -3046,7 +3114,7 @@ def generate_emergency_sheet_pdf(data):
                     right_cell
                 ]
             ]
-            ht = Table(header_data, colWidths=[100, 253.5, 100])
+            ht = Table(header_data, colWidths=[100, ht_center_w, 100])
             ht.setStyle(TableStyle([
                 ('VALIGN', (0,0), (-1,-1), 'TOP'),
                 ('LEFTPADDING', (0,0), (-1,-1), 0),
@@ -3088,13 +3156,13 @@ def generate_emergency_sheet_pdf(data):
 
             if page['schedules']:
                 for s in page['schedules']:
-                    d_str = s.intended_start_date.strftime("%d-%m-%Y") if s.intended_start_date else '-'
-                    mr_str = str(s.patient.mr_no)
-                    pt_str = format_title_case(s.patient.pt_name).replace('\n', ' ').strip()[:18]
-                    diag_str = format_title_case(s.patient.diagnosis).replace('\n', ' ').strip()[:28]
-                    cons_str = str(s.patient.primary_consultant.name if s.patient.primary_consultant else '-').replace('\n', ' ').strip()[:20]
-                    mach_str = str(s.machine.name if s.machine else 'Unassigned').replace('\n', ' ').strip()[:14]
-                    jr_str = str(s.jr_resident or '-').replace('\n', ' ').strip()[:14]
+                    d_str = s.intended_start_date.strftime(date_fmt) if s.intended_start_date else '-'
+                    mr_str = clip_text_to_cell(s.patient.mr_no, 16, col_widths[1], tbl_font, f_td, h_pad)
+                    pt_str = clip_text_to_cell(format_title_case(s.patient.pt_name), max_pt, col_widths[2], tbl_font, f_td, h_pad)
+                    diag_str = clip_text_to_cell(format_title_case(s.patient.diagnosis), max_diag, col_widths[3], tbl_font, f_td, h_pad)
+                    cons_str = clip_text_to_cell(s.patient.primary_consultant.name if s.patient.primary_consultant else '-', max_cons, col_widths[4], tbl_font, f_td, h_pad)
+                    mach_str = clip_text_to_cell(s.machine.name if s.machine else 'Unassigned', 18, col_widths[5], tbl_font, f_td, h_pad)
+                    jr_str = clip_text_to_cell(s.jr_resident or '-', max_jr, col_widths[6], tbl_font, f_td, h_pad)
 
                     table_rows.append([
                         d_str, mr_str, pt_str, diag_str, cons_str, mach_str, jr_str
@@ -3106,7 +3174,6 @@ def generate_emergency_sheet_pdf(data):
                     '', '', '', '', '', ''
                 ])
 
-            v_pad = config.row_vertical_padding_pt if (config.row_vertical_padding_pt and config.row_vertical_padding_pt <= 2.2) else 1.6
             pt_table = Table(table_rows, colWidths=col_widths)
             ts = [
                 ('BACKGROUND', (0,0), (-1,0), colors.HexColor('#cbd5e1')),
@@ -3115,12 +3182,12 @@ def generate_emergency_sheet_pdf(data):
                 ('INNERGRID', (0,0), (-1,-1), 0.5, colors.HexColor('#94a3b8')),
                 ('BOX', (0,0), (-1,-1), 1, colors.HexColor('#64748b')),
                 ('FONTNAME', (0,1), (-1,-1), tbl_font),
-                ('FONTSIZE', (0,1), (-1,-1), 6.6),
-                ('LEADING', (0,1), (-1,-1), 8),
+                ('FONTSIZE', (0,1), (-1,-1), f_td),
+                ('LEADING', (0,1), (-1,-1), l_td),
                 ('TOPPADDING', (0,0), (-1,-1), v_pad),
                 ('BOTTOMPADDING', (0,0), (-1,-1), v_pad),
-                ('LEFTPADDING', (0,0), (-1,-1), 2),
-                ('RIGHTPADDING', (0,0), (-1,-1), 2),
+                ('LEFTPADDING', (0,0), (-1,-1), h_pad),
+                ('RIGHTPADDING', (0,0), (-1,-1), h_pad),
             ]
             if not page['schedules']:
                 ts.append(('SPAN', (0,1), (-1,1)))
@@ -3134,7 +3201,7 @@ def generate_emergency_sheet_pdf(data):
                 start_r = None
                 for idx, s in enumerate(page['schedules']):
                     r_idx = idx + 1
-                    d_str = s.intended_start_date.strftime("%d-%m-%Y") if s.intended_start_date else '-'
+                    d_str = s.intended_start_date.strftime(date_fmt) if s.intended_start_date else '-'
                     if d_str != cur_d:
                         if cur_d is not None and start_r is not None and (r_idx - 1) > start_r:
                             date_spans.append((start_r, r_idx - 1))
@@ -3174,7 +3241,7 @@ def generate_emergency_sheet_pdf(data):
                 Paragraph(config.department_signature_line, sig_dept),
             ]
 
-            bottom_table = Table([[copy_to_flowables, sig_flowables]], colWidths=[253.5, 200])
+            bottom_table = Table([[copy_to_flowables, sig_flowables]], colWidths=[max(140.0, usable_w - 200.0), 200])
             bottom_table.setStyle(TableStyle([
                 ('VALIGN', (0,0), (-1,-1), 'BOTTOM'),
                 ('LEFTPADDING', (0,0), (-1,-1), 0),

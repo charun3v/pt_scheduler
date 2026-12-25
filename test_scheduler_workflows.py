@@ -6385,13 +6385,14 @@ def run_tests():
     assert can_enter_machine_stats(rtt_u) is True
     assert can_approve_machine_stats(rtt_u) is False
     assert can_print_schedules(rtt_u) is False
-    assert can_register_patient(rtt_u) is False
+    assert can_register_patient(rtt_u) is True
     assert can_schedule_patient(rtt_u) is False
 
     assert is_chief_rtt(chief_u) is True and is_rtt(chief_u) is False
     assert can_enter_machine_stats(chief_u) is True
     assert can_approve_machine_stats(chief_u) is True
     assert can_print_schedules(chief_u) is True
+    assert can_register_patient(chief_u) is True
 
     # 2. Simple Dashboard & Toolbar check
     c_rtt = Client()
@@ -6401,7 +6402,7 @@ def run_tests():
     rtt_dash_html = resp_rtt_dash.content.decode('utf-8')
     assert 'Patient List' in rtt_dash_html
     assert 'Enter Machine Stats' in rtt_dash_html
-    assert '1. Register Patients' not in rtt_dash_html
+    assert 'Register New Patient Form' in rtt_dash_html
     assert 'Approve &amp; Printouts' not in rtt_dash_html
 
     c_chief = Client()
@@ -6411,6 +6412,7 @@ def run_tests():
     chief_dash_html = resp_chief_dash.content.decode('utf-8')
     assert 'Patient List' in chief_dash_html
     assert 'Enter Machine Stats' in chief_dash_html
+    assert 'Register New Patient Form' in chief_dash_html
     assert 'Approve &amp; Printouts' in chief_dash_html
 
     # 3. RTT Patient List (Previous Week, This Week, Next Week Mon-Sat + Machine Filter + Emergency Tagged)
@@ -7266,6 +7268,313 @@ def run_tests():
     finally:
         Patient.objects.filter(mr_no__in=[99990701, 99990702]).delete()
         User.objects.filter(username__in=['test_disha_70', 'test_cons_70', 'test_pending_70']).delete()
+
+    # ==========================================
+    # TEST 71: Schedule Printout Page Properties (2cm L/R Margins, dd.mm.yy Dates, 13ch Consultant, 15ch Diagnosis, Typography)
+    # ==========================================
+    print("\n--- Test 71: Schedule Printout Page Properties, dd.mm.yy Date Format & Column Cutoffs ---")
+    Patient.objects.filter(mr_no__in=[99990711, 99990712]).delete()
+    Consultant.objects.filter(name='Dr. VeryLongConsultantNameHere').delete()
+    cons71 = Consultant.objects.create(name='Dr. VeryLongConsultantNameHere', display_order=999, is_active=True)
+    m71 = Machine.objects.filter(treatment_mode='Teletherapy', is_active=True).first()
+    sh71 = Shift.objects.filter(is_active=True).first()
+
+    pt71_reg = Patient.objects.create(
+        mr_no=99990711, pt_name='VENKATARATHNAMMA LONGNAME TEST', age=50, sex='M',
+        diagnosis='VERY LONG DIAGNOSIS DESCRIPTION FOR CUTOFF TEST',
+        primary_consultant=cons71, phone_no='9811110000', unit='I', created_by=admin_user
+    )
+    pt71_em = Patient.objects.create(
+        mr_no=99990712, pt_name='SUBRAHMANYAM EXTRA LONG NAME', age=45, sex='F',
+        diagnosis='ANOTHER LONG DIAGNOSIS TEXT',
+        primary_consultant=cons71, phone_no='9811110001', unit='II', created_by=admin_user
+    )
+    d71 = date(2026, 12, 28)
+    s71_reg = TreatmentSchedule.objects.create(
+        patient=pt71_reg, treatment_type='Teletherapy', machine=m71, shift=sh71,
+        date_of_sim=date(2026, 12, 20), date_of_start=d71, dose_planned=Decimal('60'),
+        no_of_fractions=30, status='Scheduled', created_by=admin_user
+    )
+    s71_em = TreatmentSchedule.objects.create(
+        patient=pt71_em, treatment_type='Teletherapy', machine=m71, shift=sh71,
+        date_of_sim=date(2026, 12, 20), intended_start_date=d71, dose_planned=Decimal('30'),
+        no_of_fractions=10, status='Emergency', is_emergency_slot=True, created_by=admin_user
+    )
+
+    try:
+        c71 = Client()
+        c71.force_login(admin_user)
+
+        resp_h_reg = c71.get(f'/reports/print-schedule/?modality=Teletherapy&start_date=2026-12-28&end_date=2026-12-28&machines={m71.id}')
+        assert resp_h_reg.status_code == 200
+        html_reg71 = resp_h_reg.content.decode('utf-8')
+        assert '28.12.26' in html_reg71, "Date format must be dd.mm.yy in Technician sheet"
+        assert '28-Dec-26' not in html_reg71
+        assert 'margin: 2.5cm 2.0cm 2.5cm 2.0cm;' in html_reg71, "Page print margins must be 2.5cm top/bottom and 2.0cm left/right"
+        assert 'padding: 2.0pt 2.5pt;' in html_reg71
+        assert '>Venkatarathnamma L<' in html_reg71, "Patient name must be hard-cut to 18 chars"
+        assert '>Very Long Diagn<' in html_reg71, "Diagnosis must be hard-cut to 15 chars without wrapping"
+        assert '>Dr. VeryLongC<' in html_reg71, "Primary Consultant must be hard-cut to 13 chars without wrapping"
+
+        resp_p_reg = c71.get(f'/reports/print-schedule/pdf/?modality=Teletherapy&start_date=2026-12-28&end_date=2026-12-28&machines={m71.id}')
+        assert resp_p_reg.status_code == 200 and resp_p_reg.content.startswith(b'%PDF') and b'ZapfDingbats' in resp_p_reg.content
+
+        resp_h_em = c71.get(f'/reports/print-emergency-schedule/?machines=all&start_date=2026-12-28&end_date=2026-12-28')
+        assert resp_h_em.status_code == 200
+        html_em71 = resp_h_em.content.decode('utf-8')
+        assert '28.12.26' in html_em71, "Date format must be dd.mm.yy in Emergency sheet"
+        assert 'margin: 2.5cm 2.0cm 2.5cm 2.0cm;' in html_em71
+        assert 'padding: 2.0pt 2.5pt;' in html_em71
+        assert '>Subrahmanyam Extra<' in html_em71
+        assert '>Another Long Di<' in html_em71
+        assert '>Dr. VeryLongC<' in html_em71
+
+        resp_p_em = c71.get(f'/reports/print-emergency-schedule/pdf/?machines=all&start_date=2026-12-28&end_date=2026-12-28')
+        assert resp_p_em.status_code == 200 and resp_p_em.content.startswith(b'%PDF')
+
+        print("✓ Test 71 Passed: 2cm L/R margins, extra cell padding (2pt/2.5pt), dd.mm.yy dates, 18-char Patient, 13-char Consultant & 15-char Diagnosis cutoffs verified.")
+    finally:
+        s71_reg.delete()
+        s71_em.delete()
+        pt71_reg.delete()
+        pt71_em.delete()
+        cons71.delete()
+
+    # ==========================================
+    # TEST 72: Dynamic Print Layout Editor & Sample Preview PDF for All 4 Printouts
+    # ==========================================
+    print("\n--- Test 72: Dynamic Print Layout Settings & Sample Preview PDF across All Printouts ---")
+    c_sub72 = Client()
+    c_sub72.force_login(subadmin_user)
+    assert c_sub72.get('/reports/print-template-settings/sample-pdf/?template=regular').status_code == 302
+
+    c_adm72 = Client()
+    c_adm72.force_login(admin_user)
+
+    # 1. Settings page renders all 4 cards, dynamic controls, and Sample Preview PDF trigger
+    resp_pg72 = c_adm72.get('/reports/print-template-settings/?template=regular')
+    assert resp_pg72.status_code == 200
+    pg72 = resp_pg72.content.decode('utf-8')
+    assert 'cardRegular' in pg72 and 'cardEmergency' in pg72 and 'cardBrachy' in pg72 and 'cardRttStats' in pg72
+    assert 'openSamplePreviewPdf' in pg72
+    assert 'page_margin_left_cm' in pg72 and 'font_table_header_pt' in pg72 and 'col_max_chars_patient' in pg72
+
+    # 2. Sample Preview PDF works for ALL 4 templates using unsaved live overrides (without changing DB)
+    cfg72_before = PrintTemplateConfig.get_active()
+    orig_hdr1 = cfg72_before.header_line_1
+    for tmpl in ('regular', 'emergency', 'brachy', 'rtt_stats'):
+        r_smp = c_adm72.post('/reports/print-template-settings/sample-pdf/', {
+            'active_template': tmpl,
+            'header_line_1': f'UNSAVED SAMPLE PREVIEW {tmpl.upper()}',
+            'page_margin_left_cm': '1.8',
+            'page_margin_right_cm': '1.8',
+            'font_table_header_pt': '9.5',
+            'font_table_body_pt': '8.5',
+            'row_vertical_padding_pt': '2.2',
+            'cell_horizontal_padding_pt': '3.0',
+            'col_max_chars_patient': '18',
+            'col_max_chars_diagnosis': '15',
+            'col_max_chars_consultant': '13',
+            'table_date_format': '%d.%m.%y',
+        })
+        assert r_smp.status_code == 200, f"Sample Preview PDF failed for {tmpl}"
+        assert r_smp['Content-Type'] == 'application/pdf'
+        assert r_smp.content.startswith(b'%PDF'), f"Sample output for {tmpl} must be valid PDF"
+
+    cfg72_after_preview = PrintTemplateConfig.get_active()
+    assert cfg72_after_preview.header_line_1 == orig_hdr1, "Sample preview must not mutate saved PrintTemplateConfig"
+
+    # 3. Admin saves dynamic typography, margins, padding & cutoff settings -> persists cleanly & resets cleanly
+    r_save72 = c_adm72.post('/reports/print-template-settings/', {
+        'active_template': 'rtt_stats',
+        'page_margin_left_cm': '1.9',
+        'page_margin_right_cm': '2.1',
+        'font_table_header_pt': '9.5',
+        'font_table_body_pt': '8.5',
+        'cell_horizontal_padding_pt': '3.0',
+        'col_max_chars_patient': '20',
+        'rtt_stats_header_line_3': 'Dynamic Custom RTT Report Title',
+        'action': 'save',
+    }, follow=True)
+    assert r_save72.status_code == 200
+    cfg72_saved = PrintTemplateConfig.get_active()
+    assert cfg72_saved.page_margin_left_cm == 1.9
+    assert cfg72_saved.page_margin_right_cm == 2.1
+    assert cfg72_saved.font_table_header_pt == 9.5
+    assert cfg72_saved.col_max_chars_patient == 20
+    assert cfg72_saved.rtt_stats_header_line_3 == 'Dynamic Custom RTT Report Title'
+
+    # 4. Brachytherapy OT List Official PDF endpoint returns valid PDF
+    r_br_pdf = c_adm72.get('/scheduler/brachytherapy/daily-list/pdf/')
+    assert r_br_pdf.status_code == 200 and r_br_pdf.content.startswith(b'%PDF')
+
+    # Reset back to institutional defaults cleanly
+    c_adm72.post('/reports/print-template-settings/', {'action': 'reset_defaults', 'active_template': 'regular'}, follow=True)
+    cfg72_reset = PrintTemplateConfig.get_active()
+    assert cfg72_reset.page_margin_left_cm == 2.0 and cfg72_reset.col_max_chars_patient == 18
+    print("✓ Test 72 Passed: Dynamic Print Layout settings and Sample Preview PDF verified across all 4 printouts.")
+
+    # ==========================================
+    # TEST 73: Inline Heading & Free-Text Font Options (Font Name, Size, Bold, Italics)
+    # ==========================================
+    print("\n--- Test 73: Inline Heading & Free-Text Font Controls (Font Name, Size, B, I) ---")
+    resp73_pg = c_adm72.get('/reports/print-template-settings/?template=regular')
+    assert resp73_pg.status_code == 200
+    pg73 = resp73_pg.content.decode('utf-8')
+    for expected_ctrl in (
+        'font_name_ref_date', 'font_name_title', 'font_name_dept', 'font_name_subtitle',
+        'font_name_intro', 'font_name_section_title', 'font_name_em_subtitle',
+        'font_name_notes_title', 'font_name_notes_body', 'font_name_copy_title',
+        'font_name_copy_body', 'font_name_sig_name', 'font_name_sig_desig', 'font_name_sig_dept',
+        'brachy_font_name_header1', 'rtt_font_name_title', 'toggleFontFlag', 'applySectionFontFamily',
+    ):
+        assert expected_ctrl in pg73, f"Missing font control {expected_ctrl} in print_template_settings.html"
+
+    # Save custom font name, size, Bold, Italics
+    r73_save = c_adm72.post('/reports/print-template-settings/', {
+        'active_template': 'regular',
+        'font_name_title': 'Times New Roman',
+        'font_title_pt': '14.0',
+        'bold_title': '1',
+        'italic_title': '1',
+        'font_name_intro': 'Georgia',
+        'font_intro_pt': '8.5',
+        'bold_intro': '1',
+        'italic_intro': '0',
+        'brachy_font_name_header1': 'Arial',
+        'brachy_font_header1_pt': '13.5',
+        'brachy_bold_header1': '1',
+        'brachy_italic_header1': '1',
+        'rtt_font_name_title': 'Courier',
+        'rtt_font_title_pt': '14.0',
+        'rtt_bold_title': '1',
+        'rtt_italic_title': '0',
+        'action': 'save',
+    }, follow=True)
+    assert r73_save.status_code == 200
+    cfg73 = PrintTemplateConfig.get_active()
+    assert cfg73.font_name_title == 'Times New Roman' and cfg73.font_title_pt == 14.0 and cfg73.italic_title is True
+    assert cfg73.font_name_intro == 'Georgia' and cfg73.bold_intro is True and cfg73.italic_intro is False
+
+    # Browser print views reflect updated fonts/sizes/B/I
+    h73_reg = c_adm72.get('/reports/print-schedule/?modality=Teletherapy').content.decode('utf-8')
+    assert "'Times New Roman', Times, serif" in h73_reg and '14.0pt' in h73_reg
+    assert "Georgia, 'Times New Roman', serif" in h73_reg and '8.5pt' in h73_reg
+    h73_br = c_adm72.get('/scheduler/brachytherapy/daily-list/print/').content.decode('utf-8')
+    assert 'Arial, Helvetica, sans-serif' in h73_br and '13.5pt' in h73_br
+    h73_rtt = c_adm72.get('/scheduler/rtt/machine-stats/print/').content.decode('utf-8')
+    assert "'Courier New', Courier, monospace" in h73_rtt and '14.0pt' in h73_rtt
+
+    # Sample & Official PDFs render cleanly with TTF + Type1 fonts
+    for tmpl73 in ('regular', 'emergency', 'brachy', 'rtt_stats'):
+        r73_pdf = c_adm72.post('/reports/print-template-settings/sample-pdf/', {
+            'active_template': tmpl73,
+            'font_name_title': 'Times New Roman',
+            'font_title_pt': '13.5',
+            'bold_title': '1',
+            'italic_title': '1',
+        })
+        assert r73_pdf.status_code == 200 and r73_pdf.content.startswith(b'%PDF')
+
+    # Reset back to institutional defaults cleanly
+    c_adm72.post('/reports/print-template-settings/', {'action': 'reset_defaults', 'active_template': 'regular'}, follow=True)
+    cfg73_reset = PrintTemplateConfig.get_active()
+    assert cfg73_reset.font_name_title == 'Helvetica' and cfg73_reset.italic_title is False
+    print("✓ Test 73 Passed: Per-element heading & free-text Font Name, Size, Bold, and Italics verified.")
+
+    # ==========================================
+    # TEST 74: Reference Lookup Edit Duplicate Handling & Delete Option
+    # ==========================================
+    print("\n--- Test 74: Reference Lookup Edit Duplicate Validation & Delete Option ---")
+    st_dup = SpecialTechnique.objects.create(name='TEST_ST_A', display_order=90, is_active=True)
+    st_target = SpecialTechnique.objects.create(name='TEST_ST_B', display_order=91, is_active=True)
+    try:
+        # 1. Renaming TEST_ST_B -> TEST_ST_A (case-insensitive) shows friendly error message instead of IntegrityError 500
+        r_dup = c_adm72.post(f'/lookups/special_technique/save/{st_target.id}/', {
+            'item_id': str(st_target.id),
+            'name_value': 'test_st_a',
+            'display_order': '91',
+            'is_active': '1',
+        }, follow=True)
+        assert r_dup.status_code == 200
+        assert 'already exists' in r_dup.content.decode('utf-8')
+        st_target.refresh_from_db()
+        assert st_target.name == 'TEST_ST_B'
+
+        # 2. SubAdmin cannot delete lookup options
+        r_sub_del = c_sub72.post(f'/lookups/special_technique/delete/{st_target.id}/')
+        assert r_sub_del.status_code == 302
+        assert SpecialTechnique.objects.filter(id=st_target.id).exists()
+
+        # 3. Lookup Manager renders Delete button & modal
+        h_lm = c_adm72.get('/lookups/special_technique/').content.decode('utf-8')
+        assert 'openDeleteModal' in h_lm and 'deleteModalBackdrop' in h_lm
+
+        # 4. Admin deletes unused option cleanly (and clears default if deleted was default)
+        r_del = c_adm72.post(f'/lookups/special_technique/delete/{st_target.id}/', follow=True)
+        assert r_del.status_code == 200
+        assert not SpecialTechnique.objects.filter(id=st_target.id).exists()
+        assert 'deleted permanently' in r_del.content.decode('utf-8')
+        print("✓ Test 74 Passed: Lookup edit duplicate handling and Admin delete workflow verified.")
+    finally:
+        SpecialTechnique.objects.filter(name__in=['TEST_ST_A', 'TEST_ST_B']).delete()
+
+    # ==========================================
+    # TEST 75: Auto-populated Year in Print Ref Code & Alphabetical Lookup Sort
+    # ==========================================
+    print("\n--- Test 75: Dynamic Year in Outward Ref Code & Alphabetical Lookup Sort ---")
+    cur_yr = str(date.today().year)
+    h75_reg = c_adm72.get('/reports/print-schedule/?modality=Teletherapy').content.decode('utf-8')
+    assert f'/{cur_yr}' in h75_reg and '/20___' not in h75_reg, "Regular printout must populate current year in outward ref"
+    h75_em = c_adm72.get('/reports/print-emergency-schedule/?machines=all&modality=Teletherapy').content.decode('utf-8')
+    assert f'/{cur_yr}' in h75_em and '/20___' not in h75_em, "Emergency printout must populate current year in outward ref"
+
+    # Alphabetical sorting of Lookup options (e.g. Consultants)
+    c_z = Consultant.objects.create(name='Dr. ZZZ_Test', display_order=1, is_active=True)
+    c_a = Consultant.objects.create(name='Dr. AAA_Test', display_order=999, is_active=True)
+    try:
+        assert 'Sort Alphabetically' in c_adm72.get('/lookups/consultant/').content.decode('utf-8')
+        assert c_sub72.post('/lookups/consultant/sort-alphabetical/').status_code == 302
+        r_sort = c_adm72.post('/lookups/consultant/sort-alphabetical/', follow=True)
+        assert r_sort.status_code == 200
+        c_a.refresh_from_db()
+        c_z.refresh_from_db()
+        assert c_a.display_order < c_z.display_order, "Dr. AAA_Test must precede Dr. ZZZ_Test after alphabetical sort"
+        print("✓ Test 75 Passed: Outward reference year auto-population and alphabetical lookup sort verified.")
+    finally:
+        Consultant.objects.filter(name__in=['Dr. AAA_Test', 'Dr. ZZZ_Test']).delete()
+
+    # ==========================================
+    # TEST 76: RTT, Chief RTT & Nursing Dashboard Patient Registration Access
+    # ==========================================
+    print("\n--- Test 76: RTT, Chief RTT & Nursing Dashboard Patient Registration ---")
+    cons76 = Consultant.objects.filter(is_active=True).first()
+    for idx76, rname76 in enumerate(['RT Technician (RTT)', 'Chief RTT', 'Nursing'], start=1):
+        role76 = Role.objects.get(role_name=rname76)
+        assert role76.cap_register_patient is True, f"{rname76} must have cap_register_patient=True"
+        u76 = User.objects.create_user(username=f'test_reg76_{idx76}', first_name=rname76, password='p76', is_active=True)
+        UserProfile.objects.create(user=u76, role=role76, is_approved=True)
+        c76 = Client()
+        c76.force_login(u76)
+        dash_h = c76.get('/dashboard/').content.decode('utf-8')
+        assert '/patients/register/' in dash_h and 'Register New Patient Form' in dash_h, f"{rname76} dashboard missing Register Patient option"
+        mr76 = 99990760 + idx76
+        Patient.objects.filter(mr_no=mr76).delete()
+        r_reg76 = c76.post('/patients/register/', {
+            'mr_no': mr76,
+            'pt_name': f'REG TEST {idx76}',
+            'rt_no': f'RT76{idx76}',
+            'age': 40,
+            'sex': 'F',
+            'diagnosis': 'Ca Breast',
+            'primary_consultant': cons76.id,
+            'phone_no': '9876543210',
+            'save_only': '1',
+        }, follow=True)
+        assert r_reg76.status_code == 200 and Patient.objects.filter(mr_no=mr76).exists()
+        Patient.objects.filter(mr_no=mr76).delete()
+        u76.delete()
+    print("✓ Test 76 Passed: RT Technician (RTT), Chief RTT & Nursing can register patients directly from Dashboard.")
 
     print("\n==================================================")
     print("ALL RADIOTHERAPY SCHEDULER TESTS PASSED (100% GREEN)!")

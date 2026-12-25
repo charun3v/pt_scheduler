@@ -999,8 +999,22 @@ def lookup_manager_view(request, category='machine'):
     default_item = None
     extra2_field = cfg.get('extra2_field')
 
+    # Pre-check CASCADE dependencies (protect historical daily stats) and clinical references
+    cascade_rels = []
+    setnull_rels = []
+    for rel in model._meta.related_objects:
+        if rel.many_to_many or rel.one_to_one:
+            continue
+        on_del_name = getattr(getattr(rel, 'on_delete', None), '__name__', '')
+        if on_del_name == 'CASCADE':
+            cascade_rels.append(rel)
+        else:
+            setnull_rels.append(rel)
+
     for it in raw_items:
         is_def = (str(it.pk) == str(default_id)) if default_id is not None else False
+        cascade_refs = sum(r.related_model.objects.filter(**{r.field.name: it}).count() for r in cascade_rels)
+        clinical_refs = sum(r.related_model.objects.filter(**{r.field.name: it}).count() for r in setnull_rels)
         item_dict = {
             'pk': it.pk,
             'name': getattr(it, cfg['name_field']),
@@ -1011,6 +1025,8 @@ def lookup_manager_view(request, category='machine'):
             'display_order': getattr(it, 'display_order', 1),
             'is_active': getattr(it, 'is_active', True),
             'is_default': is_def,
+            'cascade_refs': cascade_refs,
+            'clinical_refs': clinical_refs,
         }
         items.append(item_dict)
         if is_def:
@@ -1039,6 +1055,7 @@ def lookup_save_view(request, category, item_id=None):
         return redirect('lookup_manager', category='machine')
 
     pk_field = cfg['pk']
+    import re
     name_field = cfg['name_field']
     sec_field = cfg.get('secondary_field')
     extra_field = cfg.get('extra_field')
@@ -1068,10 +1085,29 @@ def lookup_save_view(request, category, item_id=None):
             messages.error(request, f"{cfg['name_label']} cannot be empty.")
             return redirect('lookup_manager', category=category)
 
+        from django.db import IntegrityError
+
+        def _sec_conflict(exclude_pk=None):
+            if not sec_field or not sec_val:
+                return False
+            try:
+                f_obj = model._meta.get_field(sec_field)
+                if not getattr(f_obj, 'unique', False):
+                    return False
+                qs = model.objects.filter(**{f"{sec_field}__iexact": sec_val})
+                if exclude_pk is not None:
+                    qs = qs.exclude(**{pk_field: exclude_pk})
+                return qs.exists()
+            except Exception:
+                return False
+
         if not item:
-            # Check unique name
+            # Check unique name & secondary code
             if model.objects.filter(**{f"{name_field}__iexact": name_val}).exists():
                 messages.error(request, f"An option named '{name_val}' already exists in {cfg['title']}.")
+                return redirect('lookup_manager', category=category)
+            if _sec_conflict():
+                messages.error(request, f"{cfg.get('secondary_label', 'Code')} '{sec_val}' already exists in {cfg['title']}.")
                 return redirect('lookup_manager', category=category)
 
             # Create new option
@@ -1089,7 +1125,11 @@ def lookup_save_view(request, category, item_id=None):
             elif category == 'machine':
                 create_kwargs['treatment_mode'] = 'Teletherapy'
 
-            item = model.objects.create(**create_kwargs)
+            try:
+                item = model.objects.create(**create_kwargs)
+            except IntegrityError:
+                messages.error(request, f"Could not add '{name_val}' because an option with the same name or code already exists in {cfg['title']}.")
+                return redirect('lookup_manager', category=category)
 
             # If a machine was created, ensure it has a MachineMapping
             if category == 'machine':
@@ -1107,9 +1147,17 @@ def lookup_save_view(request, category, item_id=None):
 
             messages.success(request, f"Option '{name_val}' added to {cfg['title']} successfully.")
         else:
+            if model.objects.filter(**{f"{name_field}__iexact": name_val}).exclude(**{pk_field: item.pk}).exists():
+                messages.error(request, f"Cannot rename to '{name_val}': another option with that name already exists in {cfg['title']}. Use Delete or edit a different name.")
+                return redirect('lookup_manager', category=category)
+            if _sec_conflict(exclude_pk=item.pk):
+                messages.error(request, f"Cannot save: {cfg.get('secondary_label', 'Code')} '{sec_val}' is already used by another option in {cfg['title']}.")
+                return redirect('lookup_manager', category=category)
+
             setattr(item, name_field, name_val)
             if sec_field:
-                setattr(item, sec_field, sec_val)
+                f_obj = model._meta.get_field(sec_field)
+                setattr(item, sec_field, (sec_val or None) if getattr(f_obj, 'null', False) else sec_val)
             if extra_field and extra_val:
                 setattr(item, extra_field, extra_val)
             if extra2_field and extra2_val:
@@ -1118,7 +1166,11 @@ def lookup_save_view(request, category, item_id=None):
                 item.treatment_mode = request.POST.get('treatment_mode').strip()
             item.display_order = order_val
             item.is_active = active_val
-            item.save()
+            try:
+                item.save()
+            except IntegrityError:
+                messages.error(request, f"Could not update '{name_val}': duplicate value or unique constraint conflict in {cfg['title']}.")
+                return redirect('lookup_manager', category=category)
 
             AuditLog.objects.create(
                 user=request.user,
@@ -1135,6 +1187,66 @@ def lookup_save_view(request, category, item_id=None):
 
             messages.success(request, f"Option '{name_val}' updated successfully.")
 
+    return redirect('lookup_manager', category=category)
+
+
+@login_required
+def lookup_delete_view(request, category, item_id):
+    """Permanently delete a lookup option (Admin only), protecting CASCADE stats history."""
+    if not can_manage_lookups(request.user):
+        messages.error(request, "Access denied. Only Administrators can delete dropdown options.")
+        return redirect('dashboard')
+
+    model, cfg = get_lookup_model(category)
+    if not model:
+        return redirect('lookup_manager', category='machine')
+
+    pk_field = cfg['pk']
+    item = get_object_or_404(model, **{pk_field: item_id})
+    opt_name = getattr(item, cfg['name_field'])
+
+    if request.method != 'POST':
+        messages.error(request, "Please use the Delete button in Reference Tables Manager to confirm deletion.")
+        return redirect('lookup_manager', category=category)
+
+    # Protect CASCADE relations (e.g. MachineDailyStats / MachineDailyShiftStat) from accidental data loss
+    cascade_blocks = []
+    for rel in model._meta.related_objects:
+        if rel.many_to_many or rel.one_to_one:
+            continue
+        on_del_name = getattr(getattr(rel, 'on_delete', None), '__name__', '')
+        if on_del_name == 'CASCADE':
+            cnt = rel.related_model.objects.filter(**{rel.field.name: item}).count()
+            if cnt > 0:
+                cascade_blocks.append(f"{cnt} {rel.related_model._meta.verbose_name_plural}")
+
+    if cascade_blocks:
+        messages.error(
+            request,
+            f"Cannot delete '{opt_name}' because it has historical records ({', '.join(cascade_blocks)}). Please use 'Inactivate' instead to preserve history."
+        )
+        return redirect('lookup_manager', category=category)
+
+    from django.db import IntegrityError
+    from django.db.models import ProtectedError
+
+    cur_def = get_default_lookup_id(category)
+    if cur_def is not None and str(cur_def) == str(item.pk):
+        clear_default_lookup_id(category, user=request.user)
+
+    try:
+        item.delete()
+    except (ProtectedError, IntegrityError) as exc:
+        messages.error(request, f"Cannot delete '{opt_name}' because it is protected by existing database records ({exc}). Use 'Inactivate' instead.")
+        return redirect('lookup_manager', category=category)
+
+    AuditLog.objects.create(
+        user=request.user,
+        action="LOOKUP_DELETE",
+        details=f"Deleted option '{opt_name}' (ID: {item_id}) from {cfg['title']}",
+        ip_address=request.META.get('REMOTE_ADDR')
+    )
+    messages.success(request, f"Option '{opt_name}' deleted permanently from {cfg['title']}.")
     return redirect('lookup_manager', category=category)
 
 
@@ -1284,6 +1396,49 @@ def lookup_reorder_view(request, category):
         'count': len(order_list),
         'updated_count': updated_count
     })
+
+
+@login_required
+def lookup_sort_alphabetical_view(request, category):
+    """Sorts all options in the selected lookup category alphabetically (A-Z) and saves display_order."""
+    if not can_manage_lookups(request.user):
+        messages.error(request, "Access denied. Only Administrators can sort dropdown options.")
+        return redirect('dashboard')
+
+    model, cfg = get_lookup_model(category)
+    if not model or not cfg:
+        return redirect('lookup_manager', category='machine')
+
+    if request.method != 'POST':
+        return redirect('lookup_manager', category=category)
+
+    import re
+    name_field = cfg['name_field']
+    all_items = list(model.objects.all())
+
+    def _sort_key(obj):
+        val = (getattr(obj, name_field, '') or '').strip()
+        if category == 'consultant':
+            stripped = re.sub(r'^(dr\.?|prof\.?|mr\.?|mrs\.?|ms\.?)\s+', '', val, flags=re.IGNORECASE).strip()
+            return (stripped.lower(), val.lower())
+        return val.lower()
+
+    sorted_items = sorted(all_items, key=_sort_key)
+    updated_count = 0
+    for idx, obj in enumerate(sorted_items, start=1):
+        if getattr(obj, 'display_order', None) != idx:
+            obj.display_order = idx
+            obj.save(update_fields=['display_order'])
+            updated_count += 1
+
+    AuditLog.objects.create(
+        user=request.user,
+        action="LOOKUP_SORT_ALPHABETICAL",
+        details=f"Sorted {len(sorted_items)} options alphabetically (A-Z) in {cfg['title']} ({updated_count} updated).",
+        ip_address=request.META.get('REMOTE_ADDR')
+    )
+    messages.success(request, f"Sorted {len(sorted_items)} options in '{cfg['title']}' alphabetically (A → Z).")
+    return redirect('lookup_manager', category=category)
 
 
 # --- Configurable Field Validation Management (Admin Only) ---
