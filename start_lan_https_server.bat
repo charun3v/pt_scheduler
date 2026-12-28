@@ -62,7 +62,9 @@ if errorlevel 1 (
     exit /b 1
 )
 
-echo [3/4] Starting Waitress backend on 127.0.0.1:%WAITRESS_PORT%...
+echo [3/4] Stopping any old Waitress/Caddy processes and starting fresh Waitress backend on 127.0.0.1:%WAITRESS_PORT%...
+powershell -NoProfile -Command "foreach ($p in @(%WAITRESS_PORT%, %HTTPS_PORT%)) { Get-NetTCPConnection -LocalPort $p -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue } }"
+timeout /t 1 /nobreak >nul
 start "EBRT Scheduler Waitress Backend" /MIN "%PY_BIN%" -m waitress --host=127.0.0.1 --port=%WAITRESS_PORT% --threads=16 --connection-limit=1000 config.wsgi:application
 
 echo [4/4] Starting Caddy HTTPS proxy at https://%SERVER_IP%%URL_PREFIX%/ (port %HTTPS_PORT%) ...
