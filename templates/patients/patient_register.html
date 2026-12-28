@@ -114,8 +114,8 @@
                            style="width: 100%; padding: 8px 10px; border: 1px solid #707070; border-radius: 3px; font-size: 13px;">
                 </div>
 
-                <!-- Primary Consultant (Span 2) -->
-                <div style="grid-column: span 2;">
+                <!-- Primary Consultant -->
+                <div style="grid-column: span {% if IS_ADMIN_ONLY and consultant_groups %}1{% else %}2{% endif %};">
                     <label style="display: block; font-weight: 600; margin-bottom: 4px;">Primary Consultant: *</label>
                     <select name="primary_consultant" required style="width: 100%; padding: 8px 10px; border: 1px solid #707070; border-radius: 3px; font-size: 13px; background: #fff;">
                         <option value="">-- Select Consultant --</option>
@@ -124,6 +124,19 @@
                         {% endfor %}
                     </select>
                 </div>
+
+                {% if IS_ADMIN_ONLY and consultant_groups %}
+                <!-- Consultant Group -->
+                <div>
+                    <label style="display: block; font-weight: 600; margin-bottom: 4px;">Consultant Group (Optional):</label>
+                    <select name="consultant_group" style="width: 100%; padding: 8px 10px; border: 1px solid #707070; border-radius: 3px; font-size: 13px; background: #fff;">
+                        <option value="">-- None --</option>
+                        {% for g in consultant_groups %}
+                            <option value="{{ g.id }}" {% if form_data.consultant_group == g.id|stringformat:"s" %}selected{% endif %}>{{ g.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                {% endif %}
             </div>
 
             <!-- Submit Controls -->

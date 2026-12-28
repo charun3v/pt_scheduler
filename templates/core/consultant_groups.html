@@ -1,0 +1,234 @@
+{% extends "base.html" %}
+
+{% block title %}Consultant Groups - EBRT Scheduler{% endblock %}
+
+{% block content %}
+<div style="max-width: 1240px; margin: 0 auto;">
+    <!-- Page Header -->
+    <div style="background: #ffffff; border: 1px solid var(--ms-border); border-radius: 6px; padding: 14px 18px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+        <div style="display: flex; align-items: center; gap: 10px;">
+            <span style="font-size: 24px;">🩺</span>
+            <div>
+                <h2 style="margin: 0; font-size: 17px; color: #003366; font-weight: 700;">Consultant Groups Manager</h2>
+                <div style="font-size: 11px; color: #555;">
+                    Create groups for Consultants, invite members (Consultants accept from their Dashboard), and assign specific patients to each Group.
+                </div>
+            </div>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center;">
+            <a href="{% url 'user_list' %}" class="action-ribbon-btn" style="padding: 5px 12px; font-size: 12px;">👥 Users</a>
+            <a href="{% url 'dashboard' %}" class="action-ribbon-btn" style="padding: 5px 12px; font-size: 12px;">← Dashboard</a>
+        </div>
+    </div>
+
+    <!-- Create New Group Card -->
+    <div style="background: #ffffff; border: 2px solid #003366; border-radius: 6px; padding: 14px 18px; margin-bottom: 16px;">
+        <h3 style="margin: 0 0 10px 0; font-size: 14px; color: #003366; font-weight: 700;">➕ Create New Consultant Group</h3>
+        <form method="POST" action="{% url 'consultant_groups_manage' %}" style="display: grid; grid-template-columns: 1.2fr 2fr auto; gap: 10px; align-items: end;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="create_group">
+            <div>
+                <label style="display: block; font-size: 11px; font-weight: 700; color: #334155; margin-bottom: 4px;">Group Name: *</label>
+                <input type="text" name="name" required placeholder="e.g. Group 1, Breast MDT, Unit I Group..."
+                       style="width: 100%; padding: 7px 10px; border: 1px solid #94a3b8; border-radius: 4px; font-size: 13px;">
+            </div>
+            <div>
+                <label style="display: block; font-size: 11px; font-weight: 700; color: #334155; margin-bottom: 4px;">Description (Optional):</label>
+                <input type="text" name="description" placeholder="Optional clinical coverage or team description"
+                       style="width: 100%; padding: 7px 10px; border: 1px solid #94a3b8; border-radius: 4px; font-size: 13px;">
+            </div>
+            <div>
+                <button type="submit" class="action-ribbon-btn btn-highlight" style="padding: 8px 18px; font-size: 12px; font-weight: bold; cursor: pointer;">
+                    ➕ Create Group
+                </button>
+            </div>
+        </form>
+    </div>
+
+    {% if groups %}
+        <div style="display: flex; flex-direction: column; gap: 16px;">
+        {% for grp in groups %}
+            <div style="background: #ffffff; border: 1px solid var(--ms-border); border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); overflow: hidden;">
+                <!-- Group Header Bar -->
+                <div style="background: #f0f4f8; border-bottom: 2px solid #003366; padding: 10px 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                    <div>
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <strong style="font-size: 15px; color: #003366;">{{ grp.name }}</strong>
+                            {% if grp.is_active %}
+                                <span style="background: #dcfce7; color: #166534; font-size: 10px; font-weight: bold; padding: 2px 7px; border-radius: 10px; border: 1px solid #86efac;">ACTIVE</span>
+                            {% else %}
+                                <span style="background: #f1f5f9; color: #64748b; font-size: 10px; font-weight: bold; padding: 2px 7px; border-radius: 10px; border: 1px solid #cbd5e1;">INACTIVE</span>
+                            {% endif %}
+                            <span style="font-size: 11px; background: #003366; color: #fff; padding: 2px 8px; border-radius: 10px;">
+                                {{ grp.memberships.count }} consultant{{ grp.memberships.count|pluralize }}
+                            </span>
+                            <span style="font-size: 11px; background: #0f766e; color: #fff; padding: 2px 8px; border-radius: 10px;">
+                                {{ grp.assigned_patients.count }} patient{{ grp.assigned_patients.count|pluralize }}
+                            </span>
+                        </div>
+                        {% if grp.description %}
+                            <div style="font-size: 11px; color: #475569; margin-top: 2px;">{{ grp.description }}</div>
+                        {% endif %}
+                    </div>
+                    <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+                        <form method="POST" action="{% url 'consultant_groups_manage' %}" style="display: inline-flex; gap: 4px; align-items: center;">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="rename_group">
+                            <input type="hidden" name="group_id" value="{{ grp.id }}">
+                            <input type="text" name="name" value="{{ grp.name }}" required style="padding: 3px 6px; font-size: 11px; border: 1px solid #94a3b8; border-radius: 3px; width: 130px;">
+                            <input type="text" name="description" value="{{ grp.description }}" placeholder="Description" style="padding: 3px 6px; font-size: 11px; border: 1px solid #94a3b8; border-radius: 3px; width: 150px;">
+                            <button type="submit" class="action-ribbon-btn" style="padding: 3px 8px; font-size: 11px; cursor: pointer;">💾 Rename</button>
+                        </form>
+                        <form method="POST" action="{% url 'consultant_groups_manage' %}" style="display: inline;">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="toggle_group">
+                            <input type="hidden" name="group_id" value="{{ grp.id }}">
+                            <button type="submit" class="action-ribbon-btn" style="padding: 3px 8px; font-size: 11px; cursor: pointer;">
+                                {% if grp.is_active %}⏸ Deactivate{% else %}▶ Activate{% endif %}
+                            </button>
+                        </form>
+                        <form method="POST" action="{% url 'consultant_groups_manage' %}" style="display: inline;" onsubmit="return confirm('Delete group {{ grp.name|escapejs }}? Patients will remain in the database without a group.');">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="delete_group">
+                            <input type="hidden" name="group_id" value="{{ grp.id }}">
+                            <button type="submit" class="action-ribbon-btn" style="padding: 3px 8px; font-size: 11px; background: #fee2e2; color: #b91c1c; border-color: #fca5a5; cursor: pointer;">🗑 Delete</button>
+                        </form>
+                    </div>
+                </div>
+
+                <!-- Two-column body: Consultants & Assigned Patients -->
+                <div style="display: grid; grid-template-columns: 1fr 1.4fr; gap: 16px; padding: 14px 16px;">
+                    <!-- Left: Consultant Memberships -->
+                    <div style="border-right: 1px solid #e2e8f0; padding-right: 14px;">
+                        <h4 style="margin: 0 0 8px 0; font-size: 13px; color: #003366;">👩‍⚕️ Invited / Member Consultants</h4>
+                        <form method="POST" action="{% url 'consultant_groups_manage' %}" style="display: flex; gap: 6px; margin-bottom: 10px;">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="invite_member">
+                            <input type="hidden" name="group_id" value="{{ grp.id }}">
+                            <select name="user_id" required style="flex: 1; padding: 5px 8px; border: 1px solid #94a3b8; border-radius: 3px; font-size: 12px; background: #fff;">
+                                <option value="">-- Select Consultant User to Invite --</option>
+                                {% for cu in consultant_users %}
+                                    <option value="{{ cu.id }}">{{ cu.profile.display_name|default:cu.username }}</option>
+                                {% endfor %}
+                            </select>
+                            <button type="submit" class="action-ribbon-btn btn-highlight" style="padding: 5px 12px; font-size: 11px; font-weight: bold; cursor: pointer;">
+                                ✉️ Invite
+                            </button>
+                        </form>
+
+                        {% if grp.memberships.all %}
+                        <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+                            <thead>
+                                <tr style="background: #f8fafc; border-bottom: 1px solid #cbd5e1; text-align: left;">
+                                    <th style="padding: 5px 8px;">Consultant</th>
+                                    <th style="padding: 5px 8px;">Status</th>
+                                    <th style="padding: 5px 8px; text-align: right;">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for m in grp.memberships.all %}
+                                <tr style="border-bottom: 1px solid #f1f5f9;">
+                                    <td style="padding: 5px 8px; font-weight: 600;">{{ m.user.profile.display_name|default:m.user.username }}</td>
+                                    <td style="padding: 5px 8px;">
+                                        {% if m.status == 'Accepted' %}
+                                            <span style="background: #dcfce7; color: #166534; padding: 1px 7px; border-radius: 10px; font-size: 10px; font-weight: bold;">✓ Accepted</span>
+                                        {% elif m.status == 'Declined' %}
+                                            <span style="background: #fee2e2; color: #b91c1c; padding: 1px 7px; border-radius: 10px; font-size: 10px; font-weight: bold;">✕ Declined</span>
+                                        {% else %}
+                                            <span style="background: #fef3c7; color: #b45309; padding: 1px 7px; border-radius: 10px; font-size: 10px; font-weight: bold;">⏳ Pending Acceptance</span>
+                                        {% endif %}
+                                    </td>
+                                    <td style="padding: 5px 8px; text-align: right;">
+                                        <form method="POST" action="{% url 'consultant_groups_manage' %}" style="display: inline;">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="remove_member">
+                                            <input type="hidden" name="membership_id" value="{{ m.id }}">
+                                            <button type="submit" style="background: none; border: none; color: #dc2626; font-size: 11px; cursor: pointer; font-weight: 600;">Remove</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                        {% else %}
+                        <div style="font-size: 12px; color: #64748b; font-style: italic;">No consultants invited yet.</div>
+                        {% endif %}
+                    </div>
+
+                    <!-- Right: Specific Patient Assignment -->
+                    <div>
+                        <h4 style="margin: 0 0 8px 0; font-size: 13px; color: #003366;">📋 Patients Assigned to {{ grp.name }}</h4>
+                        <form method="POST" action="{% url 'consultant_groups_manage' %}" style="display: grid; grid-template-columns: 1fr 1.2fr auto; gap: 6px; align-items: end; margin-bottom: 10px;">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="assign_patients">
+                            <input type="hidden" name="group_id" value="{{ grp.id }}">
+                            <div>
+                                <label style="display: block; font-size: 10px; font-weight: 700; color: #475569; margin-bottom: 2px;">By MR No. (comma-separated):</label>
+                                <input type="text" name="mr_numbers" placeholder="e.g. 202600012, 202600015"
+                                       style="width: 100%; padding: 5px 8px; border: 1px solid #94a3b8; border-radius: 3px; font-size: 12px;">
+                            </div>
+                            <div>
+                                <label style="display: block; font-size: 10px; font-weight: 700; color: #475569; margin-bottom: 2px;">Or Pick Recent Simulated Patient:</label>
+                                <select name="patient_ids" style="width: 100%; padding: 5px 8px; border: 1px solid #94a3b8; border-radius: 3px; font-size: 12px; background: #fff;">
+                                    <option value="">-- Select Patient --</option>
+                                    {% for rp in recent_sim_patients %}
+                                        <option value="{{ rp.id }}">{{ rp.mr_no }} — {{ rp.pt_name }} ({% if rp.primary_consultant %}{{ rp.primary_consultant.name }}{% else %}No Consultant{% endif %})</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div>
+                                <button type="submit" class="action-ribbon-btn" style="padding: 5px 12px; font-size: 11px; font-weight: bold; background: #0f766e; color: #fff; border-color: #0d5c56; cursor: pointer;">
+                                    ➕ Assign
+                                </button>
+                            </div>
+                        </form>
+
+                        {% if grp.assigned_patients.all %}
+                        <div style="max-height: 210px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 4px;">
+                            <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+                                <thead>
+                                    <tr style="background: #f8fafc; border-bottom: 1px solid #cbd5e1; text-align: left; position: sticky; top: 0;">
+                                        <th style="padding: 5px 8px;">MR No</th>
+                                        <th style="padding: 5px 8px;">Patient Name</th>
+                                        <th style="padding: 5px 8px;">Diagnosis</th>
+                                        <th style="padding: 5px 8px;">Consultant</th>
+                                        <th style="padding: 5px 8px; text-align: right;">Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for pt in grp.assigned_patients.all %}
+                                    <tr style="border-bottom: 1px solid #f1f5f9;">
+                                        <td style="padding: 4px 8px;">
+                                            <a href="{% url 'patient_detail' pt.id %}" style="font-weight: bold; color: #003366;">{{ pt.mr_no }}</a>
+                                        </td>
+                                        <td style="padding: 4px 8px;">{{ pt.pt_name }}</td>
+                                        <td style="padding: 4px 8px; color: #475569;">{{ pt.diagnosis|truncatechars:26 }}</td>
+                                        <td style="padding: 4px 8px;">{{ pt.primary_consultant.name|default:"--" }}</td>
+                                        <td style="padding: 4px 8px; text-align: right;">
+                                            <form method="POST" action="{% url 'consultant_groups_manage' %}" style="display: inline;">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="action" value="unassign_patient">
+                                                <input type="hidden" name="patient_id" value="{{ pt.id }}">
+                                                <button type="submit" style="background: none; border: none; color: #dc2626; font-size: 11px; cursor: pointer;">Unassign</button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        {% else %}
+                        <div style="font-size: 12px; color: #64748b; font-style: italic;">No patients assigned to this group yet. Use MR No. above or edit a patient record.</div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        {% endfor %}
+        </div>
+    {% else %}
+        <div style="background: #ffffff; border: 1px solid var(--ms-border); border-radius: 6px; padding: 36px; text-align: center; color: #64748b;">
+            No Consultant Groups created yet. Use the form above to create Group 1, Group 2, etc.
+        </div>
+    {% endif %}
+</div>
+{% endblock %}

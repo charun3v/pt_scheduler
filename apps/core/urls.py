@@ -1,5 +1,6 @@
 from django.urls import path
 from . import views
+from . import consultant_views
 from . import user_io
 from . import backup_views
 
@@ -23,6 +24,18 @@ urlpatterns = [
     path('users/<int:user_id>/approve/', views.user_approve_view, name='user_approve'),
     path('users/<int:user_id>/toggle-hide-dashboard/', views.user_toggle_hide_dashboard_view, name='user_toggle_hide_dashboard'),
     path('users/<int:user_id>/delete/', views.user_delete_view, name='user_delete'),
+    path('consultant-groups/', consultant_views.consultant_groups_manage_view, name='consultant_groups_manage'),
+    path('consultant-groups/membership/<int:membership_id>/respond/', consultant_views.consultant_group_respond_view, name='consultant_group_respond'),
+    path('clinical-groups/create/', consultant_views.consultant_clinical_group_create_view, name='consultant_clinical_group_create'),
+    path('clinical-groups/<int:group_id>/delete/', consultant_views.consultant_clinical_group_delete_view, name='consultant_clinical_group_delete'),
+    path('clinical-groups/<int:group_id>/members/add/', consultant_views.consultant_group_members_add_view, name='consultant_group_members_add'),
+    path('clinical-groups/members/<int:membership_id>/remove/', consultant_views.consultant_group_member_remove_view, name='consultant_group_member_remove'),
+    path('clinical-groups/<int:group_id>/patients/assign/', consultant_views.consultant_group_patients_assign_view, name='consultant_group_patients_assign'),
+    path('clinical-groups/<int:group_id>/residents/add/', consultant_views.consultant_group_resident_add_view, name='consultant_group_resident_add'),
+    path('clinical-groups/residents/<int:resident_id>/remove/', consultant_views.consultant_group_resident_remove_view, name='consultant_group_resident_remove'),
+    path('consultant-course/<int:schedule_id>/dates/', consultant_views.consultant_course_dates_update_view, name='consultant_course_dates_update'),
+    path('consultant-course/<int:schedule_id>/add-note/', consultant_views.consultant_course_note_add_view, name='consultant_course_note_add'),
+    path('consultant-course/<int:schedule_id>/hide/', consultant_views.consultant_course_hide_view, name='consultant_course_hide'),
     path('roles/', views.role_dashboard_view, name='role_dashboard'),
     path('roles/new/', views.role_edit_view, name='role_create'),
     path('roles/<int:role_id>/edit/', views.role_edit_view, name='role_edit'),

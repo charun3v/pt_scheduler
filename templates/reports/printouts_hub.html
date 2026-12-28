@@ -1,0 +1,332 @@
+{% extends "base.html" %}
+
+{% block title %}Printouts &amp; Export Reports - {{ APP_TITLE }}{% endblock %}
+
+{% block content %}
+<div style="background: #ffffff; border: 1px solid var(--ms-border); border-radius: 6px; padding: 16px 20px; max-width: 1440px; margin: 0 auto;">
+
+    <!-- Header & Admin Settings Link -->
+    <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #003366; padding-bottom: 10px; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
+        <div>
+            <h2 style="margin: 0; font-size: 18px; color: #003366; font-weight: 800;">
+                🖨️ Printouts &amp; Export Reports
+            </h2>
+            <div style="font-size: 11.5px; color: #555; margin-top: 2px;">
+                Export daily new cases reports (CSV / Excel / PDF) and generate official clinical printouts.
+            </div>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+            {% if IS_ADMIN_ONLY %}
+            <a href="{% url 'print_template_settings' %}" class="action-ribbon-btn"
+               style="background: #eff6ff; color: #003366; border-color: #93c5fd; font-weight: bold; font-size: 12px; padding: 6px 12px;"
+               title="Configure printout headers, institutional notes, signatures &amp; fonts (Admin Only)">
+                ⚙️ Print Layout &amp; Fonts Settings &rarr;
+            </a>
+            {% endif %}
+            <a href="{% url 'dashboard' %}" class="action-ribbon-btn" style="font-size: 12px; padding: 6px 12px;">
+                &larr; Dashboard
+            </a>
+        </div>
+    </div>
+
+    <!-- Section Switcher Tabs -->
+    <div style="display: flex; gap: 6px; border-bottom: 1px solid #cbd5e1; padding-bottom: 8px; margin-bottom: 16px; flex-wrap: wrap;">
+        <button type="button" id="tabBtnOfficial" onclick="switchPrintoutHubTab('official')"
+                class="action-ribbon-btn {% if active_tab == 'official' %}btn-highlight{% endif %}"
+                style="font-size: 12.5px; font-weight: bold; cursor: pointer; padding: 6px 14px;">
+            📑 Official Schedule Printouts
+        </button>
+        <button type="button" id="tabBtnNewCases" onclick="switchPrintoutHubTab('new_cases')"
+                class="action-ribbon-btn {% if active_tab != 'official' %}btn-highlight{% endif %}"
+                style="font-size: 12.5px; font-weight: bold; cursor: pointer; padding: 6px 14px;">
+            🆕 1. New Cases Started Per Day
+        </button>
+    </div>
+
+    <!-- ================================================================ -->
+    <!-- PANEL 1: NEW CASES STARTED PER DAY (FROM - TO, CSV / XLSX / PDF) -->
+    <!-- ================================================================ -->
+    <div id="hubPanelNewCases" style="display: {% if active_tab == 'official' %}none{% else %}block{% endif %};">
+
+        {% if not is_admin and four_months_ago_str %}
+        <div style="background: #fffbeb; border: 1px solid #fde68a; border-radius: 4px; padding: 8px 12px; margin-bottom: 12px; font-size: 12px; color: #92400e;">
+            🔒 <strong>SubAdmin Date Access Window:</strong> Records are accessible from <strong>{{ four_months_ago_str }}</strong> onwards (past 4 months).
+        </div>
+        {% endif %}
+
+        <!-- Filter & Export Bar -->
+        <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 12px 14px; margin-bottom: 14px;">
+            <form method="GET" action="{% url 'printouts_hub' %}" style="display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end;">
+                <input type="hidden" name="tab" value="new_cases">
+
+                <div>
+                    <label for="ncStartDate" style="display: block; font-size: 11px; font-weight: bold; color: #003366; margin-bottom: 3px;">From Date:</label>
+                    <input type="date" id="ncStartDate" name="start_date" value="{{ start_date_str }}"
+                           {% if min_search_date %}min="{{ min_search_date }}"{% endif %}
+                           style="padding: 5px 8px; font-size: 12px; border: 1px solid #707070; border-radius: 3px;">
+                </div>
+
+                <div>
+                    <label for="ncEndDate" style="display: block; font-size: 11px; font-weight: bold; color: #003366; margin-bottom: 3px;">To Date:</label>
+                    <input type="date" id="ncEndDate" name="end_date" value="{{ end_date_str }}"
+                           {% if min_search_date %}min="{{ min_search_date }}"{% endif %}
+                           style="padding: 5px 8px; font-size: 12px; border: 1px solid #707070; border-radius: 3px;">
+                </div>
+
+                <div>
+                    <label for="ncMachine" style="display: block; font-size: 11px; font-weight: bold; color: #003366; margin-bottom: 3px;">Machine:</label>
+                    <select id="ncMachine" name="machine_id" style="padding: 5px 8px; font-size: 12px; border: 1px solid #707070; border-radius: 3px; background: #fff;">
+                        <option value="">All Machines</option>
+                        {% for m in machines %}
+                        <option value="{{ m.id }}" {% if selected_machine_id == m.id %}selected{% endif %}>{{ m.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+
+                <div>
+                    <label for="ncStatus" style="display: block; font-size: 11px; font-weight: bold; color: #003366; margin-bottom: 3px;">RTT Stats Status:</label>
+                    <select id="ncStatus" name="status" style="padding: 5px 8px; font-size: 12px; border: 1px solid #707070; border-radius: 3px; background: #fff;">
+                        <option value="all" {% if status_filter == 'all' %}selected{% endif %}>All (Pending + Approved)</option>
+                        <option value="Approved" {% if status_filter == 'Approved' %}selected{% endif %}>Chief RTT Approved Only</option>
+                        <option value="Pending" {% if status_filter == 'Pending' %}selected{% endif %}>Pending Approval Only</option>
+                    </select>
+                </div>
+
+                <button type="submit" class="action-ribbon-btn btn-highlight" style="padding: 6px 14px; font-size: 12px; cursor: pointer;">
+                    🔍 Apply Filters
+                </button>
+
+                <div style="margin-left: auto; display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+                    <a href="?start_date={{ start_date_str }}&end_date={{ end_date_str }}&machine_id={{ selected_machine_id|default:'' }}&status={{ status_filter }}&export=csv"
+                       class="action-ribbon-btn"
+                       style="background: #0284c7; color: #fff; border-color: #0369a1; font-weight: bold; font-size: 12px; padding: 6px 12px;">
+                        📄 Export CSV
+                    </a>
+                    <a href="?start_date={{ start_date_str }}&end_date={{ end_date_str }}&machine_id={{ selected_machine_id|default:'' }}&status={{ status_filter }}&export=excel"
+                       class="action-ribbon-btn"
+                       style="background: #107c41; color: #fff; border-color: #0b5a30; font-weight: bold; font-size: 12px; padding: 6px 12px;">
+                        📥 Export Excel (.xlsx)
+                    </a>
+                    <a href="?start_date={{ start_date_str }}&end_date={{ end_date_str }}&machine_id={{ selected_machine_id|default:'' }}&status={{ status_filter }}&export=pdf"
+                       target="_blank"
+                       class="action-ribbon-btn"
+                       style="background: #b91c1c; color: #fff; border-color: #991b1b; font-weight: bold; font-size: 12px; padding: 6px 12px;">
+                        📕 Export PDF (with Consolidated Summary)
+                    </a>
+                </div>
+            </form>
+        </div>
+
+        <!-- Summary Pill Strip -->
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px; font-size: 12px; color: #334155;">
+            <div>
+                Showing <strong>{{ total_count }}</strong> new case{{ total_count|pluralize }} from <strong>{{ start_date|date:"d-M-Y" }}</strong> to <strong>{{ end_date|date:"d-M-Y" }}</strong>
+                <span style="color: #64748b; margin-left: 6px;">(Source: RTT New Patients Treated entries; updates automatically upon Chief RTT review)</span>
+            </div>
+            <div style="display: flex; gap: 8px; font-size: 11.5px;">
+                <span style="background: #e2e8f0; padding: 2px 8px; border-radius: 10px; font-weight: 700;">Regular: {{ summary_totals.regular }}</span>
+                <span style="background: #fee2e2; color: #991b1b; padding: 2px 8px; border-radius: 10px; font-weight: 700;">Emergency/vacant: {{ summary_totals.emergency }}</span>
+                <span style="background: #f3e8ff; color: #6b21a8; padding: 2px 8px; border-radius: 10px; font-weight: 700;">Off slot: {{ summary_totals.off_slot }}</span>
+            </div>
+        </div>
+
+        <!-- Main New Cases Table -->
+        <div style="overflow-x: auto; border: 1px solid #cbd5e1; border-radius: 4px; margin-bottom: 20px;">
+            <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+                <thead>
+                    <tr style="background: #003366; color: #ffffff; text-align: left;">
+                        <th style="padding: 7px 8px; text-align: center; width: 38px;">#</th>
+                        <th style="padding: 7px 8px; text-align: center; white-space: nowrap;">Date of Actual Start</th>
+                        <th style="padding: 7px 8px; text-align: center; white-space: nowrap;">Date of Intended Start</th>
+                        <th style="padding: 7px 8px; text-align: center; white-space: nowrap;">MR No.</th>
+                        <th style="padding: 7px 8px;">Patient Name</th>
+                        <th style="padding: 7px 8px;">Diagnosis</th>
+                        <th style="padding: 7px 8px; white-space: nowrap;">Dose / Fractionation</th>
+                        <th style="padding: 7px 8px; text-align: center; white-space: nowrap;">Date of Simulation</th>
+                        <th style="padding: 7px 8px; white-space: nowrap;">Slot Type</th>
+                        <th style="padding: 7px 8px;">Consultant Name</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in rows %}
+                    <tr style="border-bottom: 1px solid #e2e8f0;" onmouseover="this.style.background='#f8fafc';" onmouseout="this.style.background='';">
+                        <td style="padding: 6px 8px; text-align: center; color: #64748b;">{{ r.sl_no }}</td>
+                        <td style="padding: 6px 8px; text-align: center; font-weight: 700; color: #003366; white-space: nowrap;">{{ r.actual_start_str }}</td>
+                        <td style="padding: 6px 8px; text-align: center; white-space: nowrap;">{{ r.intended_start_str }}</td>
+                        <td style="padding: 6px 8px; text-align: center; font-family: Consolas, monospace; font-weight: 700;">
+                            {% if r.patient_id %}
+                            <a href="{% url 'patient_detail' r.patient_id %}" target="_blank" style="color: #003366; text-decoration: underline;">{{ r.mr_no }}</a>
+                            {% else %}
+                            {{ r.mr_no }}
+                            {% endif %}
+                        </td>
+                        <td style="padding: 6px 8px; font-weight: 600; color: #111;">{{ r.patient_name }}</td>
+                        <td style="padding: 6px 8px; color: #334155; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="{{ r.diagnosis }}">{{ r.diagnosis }}</td>
+                        <td style="padding: 6px 8px; white-space: nowrap;">{{ r.dose_fractionation }}</td>
+                        <td style="padding: 6px 8px; text-align: center; white-space: nowrap;">{{ r.simulation_date_str }}</td>
+                        <td style="padding: 6px 8px; white-space: nowrap;">
+                            {% if r.slot_type == 'Emergency/vacant slot' %}
+                                <span style="background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; padding: 1px 6px; border-radius: 3px; font-size: 11px; font-weight: 700;">Emergency/vacant slot</span>
+                            {% elif r.slot_type == 'Off slot' %}
+                                <span style="background: #f3e8ff; color: #6b21a8; border: 1px solid #d8b4fe; padding: 1px 6px; border-radius: 3px; font-size: 11px; font-weight: 700;">Off slot</span>
+                            {% else %}
+                                <span style="background: #e2e8f0; color: #1e293b; padding: 1px 6px; border-radius: 3px; font-size: 11px; font-weight: 600;">Regular slot</span>
+                            {% endif %}
+                        </td>
+                        <td style="padding: 6px 8px; white-space: nowrap;">{{ r.consultant_name }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="10" style="padding: 24px; text-align: center; color: #64748b;">
+                            No new patient entries found in RTT Machine Stats for {{ start_date|date:"d-M-Y" }} to {{ end_date|date:"d-M-Y" }}.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Consolidated Consultant-Wise Summary Table -->
+        <div style="border: 1px solid #cbd5e1; border-radius: 6px; overflow: hidden; max-width: 780px;">
+            <div style="background: #0f4c81; color: #ffffff; padding: 8px 14px; font-weight: 700; font-size: 13px;">
+                📊 Consolidated Consultant-Wise Slot Summary ({{ start_date|date:"d-M-Y" }} to {{ end_date|date:"d-M-Y" }})
+            </div>
+            <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+                <thead>
+                    <tr style="background: #f1f5f9; color: #0f172a; border-bottom: 1px solid #cbd5e1;">
+                        <th style="padding: 7px 10px; text-align: left;">Consultant Name</th>
+                        <th style="padding: 7px 10px; text-align: center;">Regular slot</th>
+                        <th style="padding: 7px 10px; text-align: center;">Emergency/vacant slot</th>
+                        <th style="padding: 7px 10px; text-align: center;">Off slot</th>
+                        <th style="padding: 7px 10px; text-align: center;">Total</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for cs in consultant_summary %}
+                    <tr style="border-bottom: 1px solid #e2e8f0;">
+                        <td style="padding: 6px 10px; font-weight: 600; color: #003366;">{{ cs.consultant }}</td>
+                        <td style="padding: 6px 10px; text-align: center;">{{ cs.regular }}</td>
+                        <td style="padding: 6px 10px; text-align: center; {% if cs.emergency %}color: #b91c1c; font-weight: 700;{% endif %}">{{ cs.emergency }}</td>
+                        <td style="padding: 6px 10px; text-align: center; {% if cs.off_slot %}color: #6b21a8; font-weight: 700;{% endif %}">{{ cs.off_slot }}</td>
+                        <td style="padding: 6px 10px; text-align: center; font-weight: 700;">{{ cs.total }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="5" style="padding: 14px; text-align: center; color: #64748b;">No records in selected range.</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+                <tfoot>
+                    <tr style="background: #e2e8f0; font-weight: 800; color: #003366; border-top: 2px solid #003366;">
+                        <td style="padding: 7px 10px;">Grand Total</td>
+                        <td style="padding: 7px 10px; text-align: center;">{{ summary_totals.regular }}</td>
+                        <td style="padding: 7px 10px; text-align: center;">{{ summary_totals.emergency }}</td>
+                        <td style="padding: 7px 10px; text-align: center;">{{ summary_totals.off_slot }}</td>
+                        <td style="padding: 7px 10px; text-align: center;">{{ summary_totals.total }}</td>
+                    </tr>
+                </tfoot>
+            </table>
+        </div>
+    </div>
+
+    <!-- ================================================================ -->
+    <!-- PANEL 2: OFFICIAL CLINICAL PRINTOUTS (REGULAR, EMERG, BRACHY, RTT)-->
+    <!-- ================================================================ -->
+    <div id="hubPanelOfficial" style="display: {% if active_tab == 'official' %}block{% else %}none{% endif %};">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 14px;">
+
+            <!-- Card 1: Regular Treatment Schedule Sheet -->
+            <div style="border: 2px solid #003366; border-radius: 6px; padding: 14px; background: #eff6ff; display: flex; flex-direction: column; justify-content: space-between; gap: 10px;">
+                <div>
+                    <div style="font-weight: 800; font-size: 14px; color: #003366;">📋 Regular Treatment Schedule Printout</div>
+                    <div style="font-size: 11.5px; color: #334155; margin-top: 4px;">
+                        Official KMIO Radiation Therapy Technician Information Sheet across selected machines and dates.
+                    </div>
+                </div>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <button type="button" onclick="openPrintScheduleModal();" class="action-ribbon-btn btn-highlight" style="cursor: pointer; padding: 6px 12px; font-size: 12px;">
+                        🖨️ Configure &amp; Print / PDF
+                    </button>
+                    <a href="{% url 'print_treatment_schedule' %}?modality=Teletherapy" target="_blank" class="action-ribbon-btn" style="padding: 6px 10px; font-size: 11.5px;">
+                        👁️ Quick Sheet
+                    </a>
+                </div>
+            </div>
+
+            <!-- Card 2: Emergency / Vacant Slot Printout -->
+            <div style="border: 2px solid #b91c1c; border-radius: 6px; padding: 14px; background: #fef2f2; display: flex; flex-direction: column; justify-content: space-between; gap: 10px;">
+                <div>
+                    <div style="font-weight: 800; font-size: 14px; color: #991b1b;">🚨 Emergency / Vacant Slot Printout</div>
+                    <div style="font-size: 11.5px; color: #334155; margin-top: 4px;">
+                        Official KMIO Emergency &amp; Vacant Slot Allocation List (consolidated or machine-wise).
+                    </div>
+                </div>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <a href="{% url 'print_emergency_schedule' %}?machines=all&modality=Teletherapy" target="_blank" class="action-ribbon-btn" style="background: #b91c1c; color: #fff; border-color: #991b1b; padding: 6px 12px; font-size: 12px; font-weight: bold;">
+                        🖨️ Print Sheet
+                    </a>
+                    <a href="{% url 'print_emergency_schedule_pdf' %}?machines=all&modality=Teletherapy" target="_blank" class="action-ribbon-btn" style="background: #0284c7; color: #fff; border-color: #0369a1; padding: 6px 12px; font-size: 12px; font-weight: bold;">
+                        📕 Official PDF
+                    </a>
+                </div>
+            </div>
+
+            <!-- Card 3: Brachytherapy OT List -->
+            <div style="border: 2px solid #15803d; border-radius: 6px; padding: 14px; background: #f0fdf4; display: flex; flex-direction: column; justify-content: space-between; gap: 10px;">
+                <div>
+                    <div style="font-weight: 800; font-size: 14px; color: #166534;">☢️ Brachytherapy Daily OT List (2x Half-A4)</div>
+                    <div style="font-size: 11.5px; color: #334155; margin-top: 4px;">
+                        Brachytherapy daily procedures printout and official PDF.
+                    </div>
+                </div>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <a href="{% url 'brachy_ot_list_print' %}" target="_blank" class="action-ribbon-btn" style="background: #15803d; color: #fff; border-color: #166534; padding: 6px 12px; font-size: 12px; font-weight: bold;">
+                        🖨️ Print OT List
+                    </a>
+                    <a href="{% url 'brachy_ot_list_pdf' %}" target="_blank" class="action-ribbon-btn" style="background: #003366; color: #fff; border-color: #002244; padding: 6px 12px; font-size: 12px; font-weight: bold;">
+                        📕 Official PDF
+                    </a>
+                </div>
+            </div>
+
+            <!-- Card 4: Daily Machine Stats Spreadsheet -->
+            <div style="border: 2px solid #0f766e; border-radius: 6px; padding: 14px; background: #f0fdfa; display: flex; flex-direction: column; justify-content: space-between; gap: 10px;">
+                <div>
+                    <div style="font-weight: 800; font-size: 14px; color: #115e59;">📈 Daily Machine Stats Spreadsheet</div>
+                    <div style="font-size: 11.5px; color: #334155; margin-top: 4px;">
+                        Machine-wise &amp; shift-wise Treated / New Cases overview across all machines.
+                    </div>
+                </div>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <a href="{% url 'machine_stats_summary' %}" class="action-ribbon-btn" style="background: #0f766e; color: #fff; border-color: #115e59; padding: 6px 12px; font-size: 12px; font-weight: bold;">
+                        📈 Open Stats Spreadsheet
+                    </a>
+                    {% if CAN_APPROVE_MACHINE_STATS %}
+                    <a href="{% url 'rtt_machine_stats_pdf' %}" target="_blank" class="action-ribbon-btn" style="padding: 6px 12px; font-size: 12px; font-weight: bold;">
+                        📕 RTT Stats PDF
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+</div>
+
+<script>
+function switchPrintoutHubTab(tabName) {
+    var pNew = document.getElementById('hubPanelNewCases');
+    var pOff = document.getElementById('hubPanelOfficial');
+    var bNew = document.getElementById('tabBtnNewCases');
+    var bOff = document.getElementById('tabBtnOfficial');
+    var isOfficial = (tabName === 'official');
+    if (pNew) pNew.style.display = isOfficial ? 'none' : 'block';
+    if (pOff) pOff.style.display = isOfficial ? 'block' : 'none';
+    if (bNew) bNew.classList.toggle('btn-highlight', !isOfficial);
+    if (bOff) bOff.classList.toggle('btn-highlight', isOfficial);
+}
+</script>
+
+{% include 'reports/technician_sheet_modal.html' %}
+{% endblock %}

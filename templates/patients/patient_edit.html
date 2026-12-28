@@ -142,6 +142,19 @@
                         {% endfor %}
                     </select>
                 </div>
+
+                {% if IS_ADMIN_ONLY or consultant_groups %}
+                <!-- Consultant Group -->
+                <div>
+                    <label style="display: block; font-weight: 600; margin-bottom: 4px;">Consultant Group (Optional):</label>
+                    <select name="consultant_group" style="width: 100%; padding: 8px 10px; border: 1px solid #707070; border-radius: 3px; font-size: 13px; background: #fff;" {% if not IS_ADMIN_ONLY %}disabled{% endif %}>
+                        <option value="">-- None (Individual Consultant Only) --</option>
+                        {% for g in consultant_groups %}
+                            <option value="{{ g.id }}" {% if patient.consultant_group_id == g.id %}selected{% endif %}>{{ g.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                {% endif %}
             </div>
 
             <!-- Buttons -->

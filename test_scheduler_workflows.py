@@ -20,12 +20,12 @@ from django.db.models import Count, Q
 from django.utils import timezone
 from datetime import date, timedelta, datetime, time as dt_time
 from decimal import Decimal
-from apps.core.models import Role, UserProfile, Consultant, FieldValidationConfig, AuditLog
+from apps.core.models import Role, UserProfile, Consultant, ConsultantGroup, ConsultantGroupMembership, FieldValidationConfig, AuditLog
 from apps.core.validators import get_or_create_field_config, validate_field_value
 from apps.patients.models import Patient
 from apps.scheduler.models import (
     Machine, Shift, Technique, SpecialTechnique, TreatmentSite, TreatmentIntent, MachineMapping, TreatmentSchedule, Holiday,
-    BrachyApplicator, BrachyAnesthesia, BrachytherapyAppointment, TreatmentCompletionStatus, MachineType, MachineDailyStats
+    BrachyApplicator, BrachyAnesthesia, BrachytherapyAppointment, TreatmentCompletionStatus, MachineType, MachineDailyStats, MachineDailyPatientEntry
 )
 from apps.core.permissions import (
     can_edit_locked_identity,
@@ -7575,6 +7575,290 @@ def run_tests():
         Patient.objects.filter(mr_no=mr76).delete()
         u76.delete()
     print("✓ Test 76 Passed: RT Technician (RTT), Chief RTT & Nursing can register patients directly from Dashboard.")
+
+    # =========================================================================
+    # TEST 77: CONSULTANT DASHBOARD 2-MONTH SIMULATION QUEUE & GROUPS
+    # =========================================================================
+    print("\nRunning Test 77: Consultant Dashboard 2-Month Queue, Status/Notes Popups & Groups...")
+    from django.contrib.auth.models import User as AuthUser77
+    admin_role77 = Role.objects.filter(role_id=1).first()
+    cons_role77 = Role.objects.filter(role_id=3).first()
+    admin_u77 = AuthUser77.objects.filter(profile__role=admin_role77, is_active=True).first() or AuthUser77.objects.filter(is_superuser=True, is_active=True).first()
+
+    cons_a77, _ = Consultant.objects.get_or_create(name="Dr. Queue Cons A", defaults={'display_order': 901, 'is_active': True})
+    cons_b77, _ = Consultant.objects.get_or_create(name="Dr. Queue Cons B", defaults={'display_order': 902, 'is_active': True})
+    AuthUser77.objects.filter(username__in=['test_cons_q_a', 'test_cons_q_b']).delete()
+    Patient.objects.filter(mr_no__gte=9977000, mr_no__lt=9977999).delete()
+    ConsultantGroup.objects.filter(name__startswith='Test77 Group').delete()
+
+    u_cons_a77 = AuthUser77.objects.create_user(username='test_cons_q_a', first_name='Queue Cons A', password='Password@123', is_active=True)
+    UserProfile.objects.create(user=u_cons_a77, prefix='Dr.', role=cons_role77, user_level='CONSULTANT', is_approved=True)
+    u_cons_b77 = AuthUser77.objects.create_user(username='test_cons_q_b', first_name='Queue Cons B', password='Password@123', is_active=True)
+    UserProfile.objects.create(user=u_cons_b77, prefix='Dr.', role=cons_role77, user_level='CONSULTANT', is_approved=True)
+
+    today77 = timezone.localdate()
+    m77 = Machine.objects.filter(is_active=True).first()
+    s77 = Shift.objects.filter(is_active=True).first()
+    mtype77 = SimulatedFor.objects.filter(is_active=True).first()
+    stat77 = None
+    try:
+        recent_pts77 = []
+        recent_scheds77 = []
+        for idx in range(16):
+            mr_val = 9977000 + idx
+            pt_obj = Patient.objects.create(
+                mr_no=mr_val,
+                pt_name=f"Queue Pt {idx:02d}",
+                rt_no=f"RT77-{idx:02d}",
+                age=40 + idx,
+                sex='F' if idx % 2 == 0 else 'M',
+                diagnosis=f"Ca Test Site {idx}",
+                primary_consultant=cons_a77,
+                phone_no="9876543210",
+            )
+            recent_pts77.append(pt_obj)
+            # idx=15 is newest (today77), idx=0 is oldest in 2 months
+            sim_dt = today77 - timedelta(days=(15 - idx) * 2)
+            # Make idx=15 unscheduled (NS), idx=14 scheduled
+            start_dt = None if idx == 15 else (today77 + timedelta(days=2))
+            sc_obj = TreatmentSchedule.objects.create(
+                patient=pt_obj,
+                treatment_type='Teletherapy',
+                date_of_sim=sim_dt,
+                simulated_for=mtype77,
+                machine=m77 if start_dt else None,
+                shift=s77 if start_dt else None,
+                date_of_start=start_dt,
+                status='Draft' if not start_dt else 'Scheduled',
+                created_by=admin_u77,
+            )
+            recent_scheds77.append(sc_obj)
+
+        # > 2 months ago patient (must be excluded)
+        old_pt77 = Patient.objects.create(
+            mr_no=9977090, pt_name="Old Sim Pt 77", rt_no="RT77-90",
+            age=62, sex='M', diagnosis="Old Excluded Dx", primary_consultant=cons_a77, phone_no="9876543210"
+        )
+        TreatmentSchedule.objects.create(
+            patient=old_pt77, treatment_type='Teletherapy',
+            date_of_sim=today77 - timedelta(days=80), status='Draft', created_by=admin_u77
+        )
+
+        # Other consultant patient (must be excluded from Cons A personal view, shown in Group view later)
+        b_pt77 = Patient.objects.create(
+            mr_no=9977091, pt_name="Cons B Shared Pt 77", rt_no="RT77-91",
+            age=55, sex='F', diagnosis="Ca Shared Group Dx", primary_consultant=cons_b77, phone_no="9876543210"
+        )
+        b_sched77 = TreatmentSchedule.objects.create(
+            patient=b_pt77, treatment_type='Teletherapy',
+            date_of_sim=today77 - timedelta(days=1), simulated_for=mtype77,
+            status='Draft', created_by=admin_u77
+        )
+
+        cons_client77 = Client()
+        cons_client77.force_login(u_cons_a77)
+
+        # Page 1: 15 rows max, newest first (Queue Pt 15 at top, NS displayed, Queue Pt 00 on page 2)
+        r_dash_p1 = cons_client77.get('/dashboard/')
+        assert r_dash_p1.status_code == 200
+        html_p1 = r_dash_p1.content.decode('utf-8')
+        assert "Patients allotted to me" in html_p1
+        assert "Queue Pt 15" in html_p1 and "Queue Pt 01" in html_p1
+        assert "Queue Pt 00" not in html_p1
+        assert "Old Sim Pt 77" not in html_p1
+        assert "Cons B Shared Pt 77" not in html_p1
+        assert ">NS<" in html_p1
+
+        r_dash_p2 = cons_client77.get('/dashboard/?page=2')
+        assert r_dash_p2.status_code == 200
+        assert "Queue Pt 00" in r_dash_p2.content.decode('utf-8')
+
+        # Status popup updates Contour Submitted -> Plan Approved; Notes popup appends timestamped note
+        newest_sched77 = recent_scheds77[-1]
+        c_date77 = (today77 - timedelta(days=1)).strftime('%Y-%m-%d')
+        c_disp77 = (today77 - timedelta(days=1)).strftime('%d.%m.%y')
+        r_contour = cons_client77.post(f'/consultant-course/{newest_sched77.id}/dates/', {
+            'contour_submitted_on': c_date77,
+            'plan_approved_on': '',
+            'note_text': '',
+        }, follow=True)
+        assert r_contour.status_code == 200
+        assert f"Contour submitted on {c_disp77}" in r_contour.content.decode('utf-8')
+
+        p_date77 = today77.strftime('%Y-%m-%d')
+        p_disp77 = today77.strftime('%d.%m.%y')
+        r_plan = cons_client77.post(f'/consultant-course/{newest_sched77.id}/dates/', {
+            'contour_submitted_on': c_date77,
+            'plan_approved_on': p_date77,
+            'note_text': '',
+        }, follow=True)
+        assert r_plan.status_code == 200
+        assert f"Plan approved on {p_disp77}" in r_plan.content.decode('utf-8')
+
+        r_note = cons_client77.post(f'/consultant-course/{newest_sched77.id}/add-note/', {
+            'note_text': 'Verify PTV coverage near cord',
+        }, follow=True)
+        assert r_note.status_code == 200
+        note_html = r_note.content.decode('utf-8')
+        assert "Verify PTV coverage near cord" in note_html
+        newest_sched77.refresh_from_db()
+        assert timezone.localtime().strftime('%d.%m.%y') in newest_sched77.consultant_notes
+
+        # RTT captures EBRT start -> Status updates to "EBRT started - dd.mm.yy , <Machine Name>" + Hide button
+        stat77, _ = MachineDailyStats.objects.get_or_create(
+            machine=m77, stat_date=today77, defaults={'entered_by': admin_u77, 'status': 'Pending'}
+        )
+        MachineDailyPatientEntry.objects.create(
+            daily_stat=stat77,
+            mr_no=str(newest_sched77.patient.mr_no),
+            patient=newest_sched77.patient,
+            entry_type='new_patient',
+            slot_type='Regular slot',
+        )
+        r_started = cons_client77.get('/dashboard/')
+        started_html = r_started.content.decode('utf-8')
+        expected_started = f"EBRT started - {today77.strftime('%d.%m.%y')} , {m77.name}"
+        assert expected_started in started_html
+        assert f"/consultant-course/{newest_sched77.id}/hide/" in started_html
+
+        # Hide button removes from Consultant's dashboard queue only
+        r_hide = cons_client77.post(f'/consultant-course/{newest_sched77.id}/hide/', {}, follow=True)
+        assert r_hide.status_code == 200
+        assert f"Acknowledged &amp; hidden Queue Pt 15" in r_hide.content.decode('utf-8') or "Acknowledged & hidden Queue Pt 15" in r_hide.content.decode('utf-8')
+        assert "Queue Pt 15" not in cons_client77.get('/dashboard/').content.decode('utf-8')
+        newest_sched77.patient.refresh_from_db()
+        assert newest_sched77.patient.is_hidden_from_dashboard is False
+
+        # Consultant cannot access Admin Consultant Groups manager
+        r_nonadmin_grp = cons_client77.get('/consultant-groups/')
+        assert r_nonadmin_grp.status_code == 302
+
+        # Admin creates Group, invites Cons A, assigns Cons B patient to Group; Cons A accepts & switches view
+        admin_client77 = Client()
+        admin_client77.force_login(admin_u77)
+        r_grp_create = admin_client77.post('/consultant-groups/', {
+            'action': 'create_group',
+            'name': 'Test77 Group 1',
+            'description': 'Shared Breast Clinic Group',
+        }, follow=True)
+        assert r_grp_create.status_code == 200
+        grp77 = ConsultantGroup.objects.get(name='Test77 Group 1')
+
+        r_grp_invite = admin_client77.post('/consultant-groups/', {
+            'action': 'invite_member',
+            'group_id': grp77.id,
+            'user_id': u_cons_a77.id,
+        }, follow=True)
+        assert r_grp_invite.status_code == 200
+        mem77 = ConsultantGroupMembership.objects.get(group=grp77, user=u_cons_a77)
+        assert mem77.status == 'Pending'
+
+        r_grp_assign = admin_client77.post('/consultant-groups/', {
+            'action': 'assign_patients',
+            'group_id': grp77.id,
+            'mr_numbers': str(b_pt77.mr_no),
+        }, follow=True)
+        assert r_grp_assign.status_code == 200
+        b_pt77.refresh_from_db()
+        assert b_pt77.consultant_group_id == grp77.id
+
+        # Cons A sees pending invite and accepts
+        r_pending_inv = cons_client77.get('/dashboard/')
+        assert "Test77 Group 1" in r_pending_inv.content.decode('utf-8')
+        assert f"/consultant-groups/membership/{mem77.id}/respond/" in r_pending_inv.content.decode('utf-8')
+
+        r_accept = cons_client77.post(f'/consultant-groups/membership/{mem77.id}/respond/', {
+            'decision': 'accept',
+        }, follow=True)
+        assert r_accept.status_code == 200
+        accept_html = r_accept.content.decode('utf-8')
+        assert "Cons B Shared Pt 77" in accept_html
+        assert "Dr. Queue Cons B" in accept_html
+        assert "Queue Pt 14" not in accept_html  # Group view shows only patients assigned to Group
+        assert "My Groups" in accept_html
+        assert "Add clinical Groups" in accept_html
+
+        # Consultant creates their own Clinical Group inviting both another Consultant & Resident(s) from DB (multi-select)
+        res_role77 = Role.objects.filter(role_id=4).first()
+        AuthUser77.objects.filter(username='test_res_q_77').delete()
+        u_res77 = AuthUser77.objects.create_user(username='test_res_q_77', first_name='Res Queue 77', password='Password@123', is_active=True)
+        UserProfile.objects.create(user=u_res77, prefix='Dr.', role=res_role77, user_level='RESIDENT', is_approved=True)
+
+        r_cg = cons_client77.post('/clinical-groups/create/', {
+            'name': 'Test77 Group Clinical',
+            'consultant_user_ids': [str(u_cons_b77.id)],
+            'resident_user_ids': [str(u_res77.id)],
+        }, follow=True)
+        assert r_cg.status_code == 200
+        cg77 = ConsultantGroup.objects.get(name='Test77 Group Clinical')
+
+        # Assign Queue Pt 14 to Test77 Group Clinical
+        sched14_77 = recent_scheds77[14]
+        r_assign77 = cons_client77.post(f'/clinical-groups/{cg77.id}/patients/assign/', {
+            'mr_numbers': str(sched14_77.patient.mr_no),
+        }, follow=True)
+        assert r_assign77.status_code == 200
+
+        # Before Resident accepts: cannot see Queue Pt 14
+        res_client77 = Client()
+        res_client77.force_login(u_res77)
+        r_res_pre = res_client77.get('/dashboard/').content.decode('utf-8')
+        assert "Test77 Group Clinical" in r_res_pre  # in pending invite banner
+        assert "Queue Pt 14" not in r_res_pre
+
+        # Both invited Consultant B & Resident accept their invites
+        mem_cb77 = ConsultantGroupMembership.objects.get(group=cg77, user=u_cons_b77, status='Pending')
+        mem_res77 = ConsultantGroupMembership.objects.get(group=cg77, user=u_res77, status='Pending')
+        cons_b_client77 = Client()
+        cons_b_client77.force_login(u_cons_b77)
+        assert cons_b_client77.post(f'/consultant-groups/membership/{mem_cb77.id}/respond/', {'decision': 'accept'}, follow=True).status_code == 200
+
+        r_res_acc = res_client77.post(f'/consultant-groups/membership/{mem_res77.id}/respond/', {'decision': 'accept'}, follow=True)
+        assert r_res_acc.status_code == 200
+        res_html = r_res_acc.content.decode('utf-8')
+        assert "Queue Pt 14" in res_html
+        assert "All My Groups" in res_html
+        assert "Add clinical Groups" not in res_html
+
+        # Resident enters Contour Submitted, Plan Approved & Notes
+        res_dt77 = today77.strftime('%Y-%m-%d')
+        assert res_client77.post(f'/consultant-course/{sched14_77.id}/dates/', {
+            'contour_submitted_on': res_dt77,
+            'plan_approved_on': res_dt77,
+        }, follow=True).status_code == 200
+        assert res_client77.post(f'/consultant-course/{sched14_77.id}/add-note/', {
+            'note_text': 'Resident OAR check complete',
+        }, follow=True).status_code == 200
+        sched14_77.refresh_from_db()
+        assert sched14_77.plan_approved_on == today77
+        assert "Resident OAR check complete" in sched14_77.consultant_notes
+
+        # Consultant removes Resident from group -> Resident loses access immediately
+        assert cons_client77.post(f'/clinical-groups/members/{mem_res77.id}/remove/', {}, follow=True).status_code == 200
+        assert "Queue Pt 14" not in res_client77.get('/dashboard/').content.decode('utf-8')
+        res_client77.post(f'/consultant-course/{sched14_77.id}/add-note/', {'note_text': 'Should be blocked'}, follow=True)
+        sched14_77.refresh_from_db()
+        assert "Should be blocked" not in sched14_77.consultant_notes
+
+        # All actions logged and Audit Logs visible ONLY to Admin
+        assert AuditLog.objects.filter(action__in=['CLINICAL_GROUP_CREATE', 'CLINICAL_GROUP_REMOVE_MEMBER']).count() >= 2
+        assert cons_client77.get('/reports/audit-logs/').status_code == 302
+        assert res_client77.get('/reports/audit-logs/').status_code == 302
+        assert admin_client77.get('/reports/audit-logs/').status_code == 200
+
+        # Consultant deletes clinical group
+        assert cons_client77.post(f'/clinical-groups/{cg77.id}/delete/', {}, follow=True).status_code == 200
+        assert not ConsultantGroup.objects.filter(id=cg77.id).exists()
+        u_res77.delete()
+    finally:
+        MachineDailyPatientEntry.objects.filter(mr_no__startswith='9977').delete()
+        if stat77 and not stat77.patient_entries.exists() and not stat77.shift_stats.exists():
+            stat77.delete()
+        Patient.objects.filter(mr_no__gte=9977000, mr_no__lt=9977999).delete()
+        ConsultantGroup.objects.filter(name__startswith='Test77 Group').delete()
+        AuthUser77.objects.filter(username__in=['test_cons_q_a', 'test_cons_q_b', 'test_res_q_77']).delete()
+        Consultant.objects.filter(name__in=['Dr. Queue Cons A', 'Dr. Queue Cons B']).delete()
+    print("✓ Test 77 Passed: Consultant 2-month queue, Contour/Plan Status & Notes popups, RTT start Hide, and Admin Consultant Groups.")
 
     print("\n==================================================")
     print("ALL RADIOTHERAPY SCHEDULER TESTS PASSED (100% GREEN)!")

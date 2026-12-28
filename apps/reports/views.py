@@ -3296,3 +3296,118 @@ def print_emergency_schedule_pdf_view(request):
     return response
 
 
+@login_required
+def printouts_hub_view(request):
+    """
+    Redesigned Printouts & Export Reports Hub for Admin and SubAdmin.
+    Provides:
+      1. New Cases Started Per Day (From/To dates, CSV, Excel, and PDF with Consultant Summary).
+      2. Official Clinical Printout shortcuts (Regular Schedule, Emergency Slots, Brachy OT, RTT Stats).
+    Enforces the 4-month historical boundary for SubAdmin.
+    """
+    if not is_admin_or_subadmin(request.user):
+        messages.error(request, "Access restricted. Printouts & Export Reports are available to Administrators and SubAdministrators.")
+        return redirect('dashboard')
+
+    from apps.reports.new_cases_report import (
+        build_new_cases_started_data,
+        export_new_cases_started_csv,
+        export_new_cases_started_excel,
+        export_new_cases_started_pdf,
+    )
+
+    today = date.today()
+    four_months_ago = get_four_months_ago(today)
+    is_admin = is_admin_only(request.user)
+
+    start_raw = (request.GET.get('start_date') or '').strip()
+    end_raw = (request.GET.get('end_date') or '').strip()
+
+    try:
+        start_date = datetime.strptime(start_raw, '%Y-%m-%d').date() if start_raw else today.replace(day=1)
+    except ValueError:
+        start_date = today.replace(day=1)
+
+    try:
+        end_date = datetime.strptime(end_raw, '%Y-%m-%d').date() if end_raw else today
+    except ValueError:
+        end_date = today
+
+    if not is_admin:
+        if start_date < four_months_ago:
+            if start_raw:
+                messages.warning(
+                    request,
+                    f"Date filter restricted: SubAdministrators can only access records from {four_months_ago.strftime('%d-%b-%Y')} onwards."
+                )
+            start_date = four_months_ago
+        if end_date < four_months_ago:
+            end_date = four_months_ago
+
+    if start_date > end_date:
+        start_date, end_date = end_date, start_date
+
+    machine_id_raw = (request.GET.get('machine_id') or '').strip()
+    selected_machine_id = int(machine_id_raw) if machine_id_raw.isdigit() else None
+    machines = list(Machine.objects.filter(is_active=True, treatment_mode='Teletherapy').order_by('display_order', 'name'))
+    selected_machine = next((m for m in machines if m.id == selected_machine_id), None)
+    machine_label = selected_machine.name if selected_machine else "All Machines"
+
+    status_filter = (request.GET.get('status') or 'all').strip()
+    if status_filter not in ('all', 'Approved', 'Pending'):
+        status_filter = 'all'
+    status_label = {
+        'all': 'All (Pending + Approved)',
+        'Approved': 'Chief RTT Approved Only',
+        'Pending': 'Pending Approval Only',
+    }[status_filter]
+
+    report_data = build_new_cases_started_data(
+        start_date=start_date,
+        end_date=end_date,
+        machine_id=selected_machine_id,
+        status_filter=status_filter,
+    )
+
+    export_fmt = (request.GET.get('export') or '').strip().lower()
+    if export_fmt == 'csv':
+        return export_new_cases_started_csv(report_data, start_date, end_date, machine_label=machine_label, status_label=status_label)
+    if export_fmt == 'excel':
+        return export_new_cases_started_excel(report_data, start_date, end_date, machine_label=machine_label, status_label=status_label)
+    if export_fmt == 'pdf':
+        return export_new_cases_started_pdf(
+            report_data, start_date, end_date,
+            machine_label=machine_label, status_label=status_label, generated_by=request.user
+        )
+
+    active_print_cfg = PrintTemplateConfig.get_active()
+    consultant_options = get_consultant_signing_options(active_print_cfg.default_signing_authority)
+    designations = list(Designation.objects.filter(is_active=True).order_by('display_order', 'name'))
+    print_machines = list(Machine.objects.filter(is_active=True).order_by('display_order', 'name'))
+
+    default_tab = 'new_cases' if (request.resolver_match and request.resolver_match.url_name == 'new_cases_started_report') else 'official'
+    active_tab = (request.GET.get('tab') or default_tab).strip().lower()
+    if active_tab not in ('new_cases', 'official'):
+        active_tab = default_tab
+
+    return render(request, 'reports/printouts_hub.html', {
+        **report_data,
+        'start_date': start_date,
+        'end_date': end_date,
+        'start_date_str': start_date.isoformat(),
+        'end_date_str': end_date.isoformat(),
+        'machines': machines,
+        'print_machines': print_machines,
+        'selected_machine': selected_machine,
+        'selected_machine_id': selected_machine_id,
+        'status_filter': status_filter,
+        'is_admin': is_admin,
+        'min_search_date': four_months_ago.isoformat() if not is_admin else '',
+        'four_months_ago_str': four_months_ago.strftime('%d-%b-%Y'),
+        'consultant_options': consultant_options,
+        'designations': designations,
+        'print_template_config': active_print_cfg,
+        'active_tab': active_tab,
+    })
+
+

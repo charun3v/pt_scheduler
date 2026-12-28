@@ -350,6 +350,17 @@ class TreatmentSchedule(models.Model):
     )
     actual_status_notes = models.CharField(max_length=255, blank=True, null=True, verbose_name="Actual Status Remarks")
 
+    # Consultant Dashboard Tracking
+    contour_submitted_on = models.DateField(null=True, blank=True, verbose_name="Contour Submitted On")
+    plan_approved_on = models.DateField(null=True, blank=True, verbose_name="Plan Approved On")
+    consultant_notes = models.TextField(blank=True, default='', verbose_name="Consultant Dashboard Notes")
+    consultant_queue_hidden = models.BooleanField(default=False, db_index=True, verbose_name="Hidden from Consultant Queue")
+    consultant_queue_hidden_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='hidden_consultant_schedules'
+    )
+    consultant_queue_hidden_at = models.DateTimeField(null=True, blank=True)
+
     # Audit
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)

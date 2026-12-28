@@ -133,8 +133,11 @@
             <a href="{% url 'validation_config' %}" class="action-ribbon-btn" style="color: #003366; font-weight: bold;" title="Configure Character Length and Format Validation Rules">🔒 Field Validations</a>
             {% endif %}
 
+            {% if IS_ADMIN_OR_SUBADMIN %}
+            <a href="{% url 'printouts_hub' %}" class="action-ribbon-btn" style="color: #003366; font-weight: bold;" title="Printouts, New Cases Started Reports (CSV/Excel/PDF){% if IS_ADMIN_ONLY %} &amp; Print Layout Settings{% endif %}">🖨️ Printouts</a>
+            {% endif %}
+
             {% if IS_ADMIN_ONLY %}
-            <a href="{% url 'print_template_settings' %}" class="action-ribbon-btn" style="color: #003366; font-weight: bold;" title="Configure Printout Header, Text & Layout (Admin Only)">🖨️ Print Layout & Texts</a>
             <a href="{% url 'audit_log_report' %}" class="action-ribbon-btn" style="color: #8b0000; font-weight: bold;" title="System Security & Clinical Audit Trail (Admin Only)">📋 Audit Logs</a>
             <span style="color: #cbd5e1; margin: 0 4px;">|</span>
             <a href="javascript:void(0)" onclick="openDataTransferModal()" class="action-ribbon-btn" style="color: #047857; font-weight: bold; border-color: #10b981; background: #ecfdf5;" title="Data Transfer Hub: Import, Export & Automated Backup (Admin Only)">🔄 Data Transfer</a>

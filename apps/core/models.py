@@ -88,6 +88,7 @@ class UserProfile(models.Model):
     is_hidden_from_dashboard = models.BooleanField(default=False, db_index=True, verbose_name="Hide from Dashboard")
     hidden_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='hidden_user_profiles', verbose_name="Hidden By")
     hidden_at = models.DateTimeField(null=True, blank=True, verbose_name="Hidden At")
+    consultant_record = models.ForeignKey('Consultant', on_delete=models.SET_NULL, null=True, blank=True, related_name='user_profiles', verbose_name="Linked Consultant Profile")
 
     def __str__(self):
         return f"{self.display_name} ({self.role.role_name if self.role else 'No Role'})"
@@ -108,6 +109,62 @@ class Consultant(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class ConsultantGroup(models.Model):
+    """Admin-defined patient groups shared with one or more Consultants."""
+    name = models.CharField(max_length=120, unique=True)
+    description = models.CharField(max_length=255, blank=True, default='')
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='created_consultant_groups')
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name
+
+
+class ConsultantGroupMembership(models.Model):
+    """Membership linking a Consultant User to a ConsultantGroup, requiring Consultant acceptance."""
+    STATUS_PENDING = 'Pending'
+    STATUS_ACCEPTED = 'Accepted'
+    STATUS_DECLINED = 'Declined'
+    STATUS_CHOICES = [
+        (STATUS_PENDING, 'Pending'),
+        (STATUS_ACCEPTED, 'Accepted'),
+        (STATUS_DECLINED, 'Declined'),
+    ]
+
+    group = models.ForeignKey(ConsultantGroup, on_delete=models.CASCADE, related_name='memberships')
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='consultant_group_memberships')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_PENDING, db_index=True)
+    invited_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='sent_consultant_group_invites')
+    invited_at = models.DateTimeField(default=timezone.now)
+    responded_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        unique_together = ('group', 'user')
+        ordering = ['group__name', 'user__first_name']
+
+    def __str__(self):
+        return f"{self.group.name} — {format_user_display_name(self.user)} ({self.status})"
+
+
+class ConsultantGroupResident(models.Model):
+    """Resident member attached to a Consultant / Clinical Group."""
+    group = models.ForeignKey(ConsultantGroup, on_delete=models.CASCADE, related_name='resident_members')
+    user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='resident_clinical_groups')
+    resident_name = models.CharField(max_length=150)
+    added_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='added_group_residents')
+    added_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ['resident_name', 'id']
+
+    def __str__(self):
+        return f"{self.group.name} — {self.resident_name}"
 
 
 class Designation(models.Model):

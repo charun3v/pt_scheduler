@@ -37,6 +37,7 @@ class Patient(models.Model):
     diagnosis = models.CharField(max_length=255, verbose_name="Diagnosis")
     site_of_treatment = models.CharField(max_length=100, blank=True, null=True, verbose_name="Site of Treatment")
     primary_consultant = models.ForeignKey(Consultant, on_delete=models.SET_NULL, null=True, blank=True, related_name="patients", verbose_name="Primary Consultant")
+    consultant_group = models.ForeignKey('core.ConsultantGroup', on_delete=models.SET_NULL, null=True, blank=True, related_name="assigned_patients", verbose_name="Consultant Group")
     phone_no = models.CharField(max_length=50, blank=True, null=True, verbose_name="Phone Number")
     alt_phone_no = models.CharField(max_length=50, blank=True, null=True, verbose_name="Alternate Phone Number")
 

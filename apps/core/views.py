@@ -11,10 +11,15 @@ from datetime import date, timedelta
 from django.db.models import Count, Q, Max
 from django.core.paginator import Paginator
 
-from .models import Role, UserProfile, Consultant, AuditLog, FieldValidationConfig, LookupDefault, format_user_display_name
+from .models import Role, UserProfile, Consultant, ConsultantGroup, ConsultantGroupMembership, AuditLog, FieldValidationConfig, LookupDefault, format_user_display_name
 from .permissions import (
     is_admin_or_subadmin,
     is_admin_only,
+    is_consultant_user,
+    is_resident_user,
+    resolve_user_consultant,
+    can_edit_consultant_course,
+    get_months_ago,
     can_manage_users,
     can_approve_users,
     can_manage_roles,
@@ -374,7 +379,12 @@ def dashboard_view(request):
         'prefixes': ['Dr.', 'Mr', 'Mrs', 'Miss'],
         'recent_machine_stats': recent_machine_stats,
         'pending_stats_approval_count': pending_stats_approval_count,
+        'is_consultant_dashboard': False,
+        'is_resident_dashboard': False,
     }
+    if is_consultant_user(request.user) or is_resident_user(request.user):
+        from .consultant_views import build_consultant_dashboard_context
+        context.update(build_consultant_dashboard_context(request))
     return render(request, 'core/dashboard.html', context)
 
 
@@ -700,7 +710,7 @@ def user_create_view(request):
             user=user,
             prefix=prefix,
             role=role_obj,
-            user_level=role_obj.role_name.upper() if role_obj else 'USER'
+            user_level=role_obj.role_name.upper() if role_obj else 'USER',
         )
 
         AuditLog.objects.create(

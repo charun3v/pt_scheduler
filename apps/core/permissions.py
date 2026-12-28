@@ -6,20 +6,27 @@ import calendar
 from datetime import date
 
 
-def get_four_months_ago(ref_date=None) -> date:
+def get_months_ago(ref_date=None, months: int = 4) -> date:
     """
-    Returns the exact date 4 calendar months prior to ref_date (defaults to today).
-    Used to enforce the 4-month historical search and print boundary for SubAdmin and non-Admin roles.
+    Returns the exact date `months` calendar months prior to ref_date (defaults to today).
     """
     if ref_date is None:
         ref_date = date.today()
     y = ref_date.year
-    m = ref_date.month - 4
+    m = ref_date.month - months
     while m <= 0:
         m += 12
         y -= 1
     d = min(ref_date.day, calendar.monthrange(y, m)[1])
     return date(y, m, d)
+
+
+def get_four_months_ago(ref_date=None) -> date:
+    """
+    Returns the exact date 4 calendar months prior to ref_date (defaults to today).
+    Used to enforce the 4-month historical search and print boundary for SubAdmin and non-Admin roles.
+    """
+    return get_months_ago(ref_date=ref_date, months=4)
 
 def is_admin_or_subadmin(user) -> bool:
     if not user or not user.is_authenticated:
@@ -163,6 +170,118 @@ def is_consultant_or_admin(user) -> bool:
     return profile.role.role_id in [1, 2, 3] or 'admin' in role_name or 'consultant' in role_name or 'faculty' in role_name
 
 
+def is_consultant_user(user) -> bool:
+    """True strictly when authenticated user has Consultant/Faculty role (excluding Admin/SubAdmin)."""
+    if not user or not user.is_authenticated or is_admin_or_subadmin(user):
+        return False
+    profile = getattr(user, 'profile', None)
+    if not profile or not profile.role or not profile.role.is_active:
+        return False
+    role_name = (profile.role.role_name or '').lower()
+    return profile.role.role_id == 3 or 'consultant' in role_name or 'faculty' in role_name
+
+
+def _normalize_person_tokens(raw: str) -> list:
+    import re
+    if not raw:
+        return []
+    cleaned = re.sub(r'[.,_/()-]+', ' ', raw.lower()).strip()
+    prefixes = {'dr', 'mr', 'mrs', 'miss', 'ms', 'prof'}
+    return [t for t in cleaned.split() if t and t not in prefixes]
+
+
+def resolve_user_consultant(user):
+    """
+    Resolves a Django User to their linked Consultant record:
+    1. Explicit UserProfile.consultant_record override if set.
+    2. Exact or best token match against Consultant table.
+    """
+    if not user or not user.is_authenticated:
+        return None
+    from .models import Consultant
+
+    profile = getattr(user, 'profile', None)
+    if profile and getattr(profile, 'consultant_record_id', None):
+        return profile.consultant_record
+
+    raw_candidates = [
+        (user.get_full_name() or '').strip(),
+        (user.first_name or '').strip(),
+        (user.username or '').strip(),
+    ]
+    user_token_sets = []
+    for raw in raw_candidates:
+        toks = _normalize_person_tokens(raw)
+        if toks:
+            user_token_sets.append((' '.join(toks), toks))
+    if not user_token_sets:
+        return None
+
+    consultants = list(Consultant.objects.all())
+    for norm_u, _ in user_token_sets:
+        for c in consultants:
+            norm_c = ' '.join(_normalize_person_tokens(c.name))
+            if norm_c and norm_c == norm_u:
+                return c
+
+    best_score = None
+    best_consultant = None
+    for _, u_toks in user_token_sets:
+        for c in consultants:
+            c_toks = _normalize_person_tokens(c.name)
+            if not c_toks:
+                continue
+            shared = [t for t in c_toks if t in u_toks]
+            if not shared:
+                continue
+            all_c_in_u = all(t in u_toks for t in c_toks)
+            all_u_in_c = all(t in c_toks for t in u_toks)
+            if not (all_c_in_u or all_u_in_c):
+                continue
+            score = (len(shared), 1 if all_c_in_u else 0, -abs(len(u_toks) - len(c_toks)))
+            if best_score is None or score > best_score:
+                best_score = score
+                best_consultant = c
+    return best_consultant
+
+
+def can_edit_consultant_course(user, sched) -> bool:
+    """
+    True if user is:
+    - Admin, OR
+    - Consultant owning the patient's primary_consultant or with Accepted membership in active patient.consultant_group, OR
+    - Resident strictly with Accepted membership in active patient.consultant_group.
+    """
+    if not user or not user.is_authenticated or not sched:
+        return False
+    if is_admin_only(user):
+        return True
+
+    patient = sched.patient
+    if is_consultant_user(user):
+        consultant_rec = resolve_user_consultant(user)
+        if consultant_rec and patient.primary_consultant_id == consultant_rec.id:
+            return True
+        if patient.consultant_group_id and patient.consultant_group and patient.consultant_group.is_active:
+            from .models import ConsultantGroupMembership
+            return ConsultantGroupMembership.objects.filter(
+                group_id=patient.consultant_group_id,
+                user=user,
+                status=ConsultantGroupMembership.STATUS_ACCEPTED,
+            ).exists()
+        return False
+
+    if is_resident_user(user):
+        if patient.consultant_group_id and patient.consultant_group and patient.consultant_group.is_active:
+            from .models import ConsultantGroupMembership
+            return ConsultantGroupMembership.objects.filter(
+                group_id=patient.consultant_group_id,
+                user=user,
+                status=ConsultantGroupMembership.STATUS_ACCEPTED,
+            ).exists()
+    return False
+
+
 def is_resident(user) -> bool:
     """True if user is a Junior / Senior Resident (restricted to max 4 brachytherapy appointments unless authorized)."""
     if not user or not user.is_authenticated:
@@ -172,6 +291,13 @@ def is_resident(user) -> bool:
         return False
     role_name = (profile.role.role_name or '').lower()
     return profile.role.role_id == 4 or 'resident' in role_name
+
+
+def is_resident_user(user) -> bool:
+    """True strictly when authenticated user has Resident role (excluding Admin/SubAdmin/Consultant)."""
+    if not user or not user.is_authenticated or is_admin_or_subadmin(user) or is_consultant_user(user):
+        return False
+    return is_resident(user)
 
 
 def can_schedule_patient(user) -> bool:

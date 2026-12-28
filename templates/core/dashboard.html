@@ -266,7 +266,94 @@
                     <button type="button" onclick="openDataTransferModal()" class="action-ribbon-btn" style="flex: 1; padding: 8px 12px; font-size: 12.5px; justify-content: center; background: #ecfdf5; color: #047857; border: 1px solid #10b981; font-weight: bold; cursor: pointer;" title="Open Data Transfer Hub (Import, Export & Automated Backup)">
                         🔄 Data Transfer
                     </button>
+                    <a href="{% url 'consultant_groups_manage' %}" class="action-ribbon-btn" style="padding: 8px 10px; font-size: 12px; justify-content: center; background: #eff6ff; color: #1d4ed8; border: 1px solid #93c5fd; font-weight: bold;" title="Create Consultant Groups & Assign Patients">
+                        🩺 Groups
+                    </a>
                 </div>
+            </div>
+            {% endif %}
+
+            {% if is_consultant_dashboard %}
+            <!-- Option 3 (Right): My Groups & Clinical Group Builder (Consultant & Resident Dashboard) -->
+            <div style="background: #ffffff; border: 2px solid #0f766e; border-radius: 6px; padding: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.06); display: flex; flex-direction: column; justify-content: space-between;">
+                <div>
+                    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px;">
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <span style="font-size: 22px;">👥</span>
+                            <div>
+                                <h2 style="margin: 0; font-size: 16px; color: #0f766e;">My Groups</h2>
+                                <span style="font-size: 11px; color: #555;">{% if is_resident_dashboard %}Active Clinical Groups{% else %}Clinical &amp; Allotted Groups{% endif %}</span>
+                            </div>
+                        </div>
+                        <span style="font-size: 11px; background: #0f766e; color: #ffffff; padding: 2px 8px; border-radius: 10px; font-weight: 700;">
+                            {{ accepted_groups|length }}
+                        </span>
+                    </div>
+
+                    <div style="max-height: 125px; overflow-y: auto; margin-bottom: 8px; padding-right: 2px;">
+                        {% for grp in accepted_groups %}
+                        <div style="border: 1px solid {% if selected_group_id == grp.id|stringformat:'s' %}#0f766e{% else %}#e2e8f0{% endif %}; background: {% if selected_group_id == grp.id|stringformat:'s' %}#f0fdfa{% else %}#f8fafc{% endif %}; border-radius: 4px; padding: 5px 8px; margin-bottom: 5px;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap;">
+                                <a href="{% url 'dashboard' %}?group={{ grp.id }}" style="font-size: 12px; font-weight: 700; color: #003366; text-decoration: none;">
+                                    {{ grp.name }}
+                                </a>
+                                {% if not is_resident_dashboard %}
+                                <div style="display: inline-flex; align-items: center; gap: 4px;">
+                                    <button type="button"
+                                            onclick="openAddGroupMembersModal({{ grp.id }}, '{{ grp.name|escapejs }}')"
+                                            title="Invite Consultants or Residents to {{ grp.name }}"
+                                            style="background: #e0f2fe; color: #0369a1; border: 1px solid #7dd3fc; border-radius: 3px; padding: 1px 6px; font-size: 10px; font-weight: 700; cursor: pointer;">
+                                        + Members
+                                    </button>
+                                    <button type="button"
+                                            onclick="openAssignGroupPatientsModal({{ grp.id }}, '{{ grp.name|escapejs }}')"
+                                            title="Assign Patients to {{ grp.name }}"
+                                            style="background: #f0fdf4; color: #166534; border: 1px solid #86efac; border-radius: 3px; padding: 1px 6px; font-size: 10px; font-weight: 700; cursor: pointer;">
+                                        + Patients
+                                    </button>
+                                    {% if grp.created_by_id == request.user.id %}
+                                    <form method="POST" action="{% url 'consultant_clinical_group_delete' grp.id %}" style="margin: 0; display: inline;" onsubmit="return confirm('Delete clinical group {{ grp.name|escapejs }}?');">
+                                        {% csrf_token %}
+                                        <button type="submit" title="Delete clinical group" style="background: none; border: none; color: #dc2626; font-size: 11px; cursor: pointer; padding: 0 2px;">🗑</button>
+                                    </form>
+                                    {% endif %}
+                                </div>
+                                {% endif %}
+                            </div>
+                            <div style="display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px;">
+                                {% for mem in grp.memberships.all %}
+                                <span style="display: inline-flex; align-items: center; gap: 3px; background: #ffffff; border: 1px solid {% if mem.status == 'Accepted' %}#cbd5e1{% elif mem.status == 'Pending' %}#fcd34d{% else %}#fca5a5{% endif %}; border-radius: 10px; padding: 1px 6px; font-size: 10px; color: #334155;" title="{{ mem.user.profile.role.role_name|default:'Member' }} ({{ mem.status }})">
+                                    <span>{{ mem.user.profile.display_name|default:mem.user.username }}</span>
+                                    <span style="color: #64748b; font-size: 9px;">({% if mem.user.profile.role %}{{ mem.user.profile.role.role_name|slice:":4" }}{% else %}User{% endif %}{% if mem.status != 'Accepted' %} · {{ mem.status }}{% endif %})</span>
+                                    {% if not is_resident_dashboard and mem.user_id != grp.created_by_id %}
+                                    <form method="POST" action="{% url 'consultant_group_member_remove' mem.id %}" style="margin: 0; display: inline;" onsubmit="return confirm('Remove {{ mem.user.profile.display_name|default:mem.user.username|escapejs }} from {{ grp.name|escapejs }}?');">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="group_id" value="{{ selected_group_id }}">
+                                        <input type="hidden" name="page" value="{{ consultant_page_obj.number|default:'' }}">
+                                        <input type="hidden" name="q" value="{{ consultant_query|default:'' }}">
+                                        <button type="submit" title="Remove member" style="background: none; border: none; color: #dc2626; font-weight: bold; font-size: 11px; line-height: 1; cursor: pointer; padding: 0 1px;">&times;</button>
+                                    </form>
+                                    {% endif %}
+                                </span>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% empty %}
+                        <p style="font-size: 11.5px; color: #64748b; margin: 4px 0;">
+                            {% if is_resident_dashboard %}
+                                Not in any clinical group yet. Accept an invite from a Consultant to access group patients.
+                            {% else %}
+                                You are not in any groups yet. Create a clinical group and invite Consultants or Residents.
+                            {% endif %}
+                        </p>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% if not is_resident_dashboard %}
+                <button type="button" onclick="openAddClinicalGroupModal()" class="action-ribbon-btn" style="background: #f0fdfa; color: #0f766e; border: 1px solid #0f766e; font-weight: bold; font-size: 12px; width: 100%; justify-content: center; cursor: pointer;">
+                    ➕ Add clinical Groups
+                </button>
+                {% endif %}
             </div>
             {% endif %}
         </div>
@@ -397,7 +484,242 @@
         {% endif %}
     {% endif %}
 
-    {% if not CAN_VIEW_PENDING_PATIENTS and not query %}
+    {% if is_consultant_dashboard %}
+    <!-- Consultant Pending Group Invitations -->
+    {% if pending_group_invites %}
+    <div style="background: #fffbeb; border: 2px solid #d97706; border-radius: 6px; padding: 12px 16px; margin-bottom: 14px; box-shadow: 0 1px 4px rgba(0,0,0,0.06);">
+        <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 8px;">
+            <span style="font-size: 16px;">📩</span>
+            <strong style="color: #92400e; font-size: 14px;">Pending Consultant Group Invitations ({{ pending_group_invites|length }})</strong>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 8px;">
+            {% for inv in pending_group_invites %}
+            <div style="background: #ffffff; border: 1px solid #fde68a; border-radius: 4px; padding: 8px 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                <div style="font-size: 12.5px; color: #1e293b;">
+                    <strong>{{ inv.group.name }}</strong>
+                    {% if inv.group.description %}<span style="color: #64748b;">— {{ inv.group.description }}</span>{% endif %}
+                    {% if inv.invited_by %}<span style="font-size: 11px; color: #64748b; margin-left: 6px;">(Invited by {{ inv.invited_by.profile.display_name|default:inv.invited_by.username }})</span>{% endif %}
+                </div>
+                <div style="display: flex; gap: 6px;">
+                    <form method="POST" action="{% url 'consultant_group_respond' inv.id %}" style="display: inline;">
+                        {% csrf_token %}
+                        <input type="hidden" name="decision" value="accept">
+                        <button type="submit" class="action-ribbon-btn" style="padding: 4px 12px; font-size: 11px; font-weight: bold; background: #16a34a; color: #fff; border-color: #15803d; cursor: pointer;">
+                            ✓ Accept Group
+                        </button>
+                    </form>
+                    <form method="POST" action="{% url 'consultant_group_respond' inv.id %}" style="display: inline;">
+                        {% csrf_token %}
+                        <input type="hidden" name="decision" value="decline">
+                        <button type="submit" class="action-ribbon-btn" style="padding: 4px 10px; font-size: 11px; color: #b91c1c; border-color: #fca5a5; cursor: pointer;">
+                            ✕ Decline
+                        </button>
+                    </form>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Consultant 2-Month Simulated Patients Dashboard Table -->
+    <div style="background: #ffffff; border: 1px solid var(--ms-border); border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); overflow: hidden; margin-bottom: 18px;">
+        <div style="background: #f0f4f8; border-bottom: 2px solid #003366; padding: 10px 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+            <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 10px;">
+                <h3 style="margin: 0; font-size: 14px; color: #003366; font-weight: bold; display: flex; align-items: center; gap: 6px;">
+                    <span>🩺</span>
+                    {% if selected_group %}
+                        {{ selected_group.name }} — Simulated Patients
+                    {% elif is_resident_dashboard %}
+                        My Group Patients (Last 2 Months)
+                    {% else %}
+                        My Simulated Patients (Last 2 Months)
+                    {% endif %}
+                    <span style="font-size: 11px; font-weight: normal; background: #003366; color: #ffffff; padding: 2px 8px; border-radius: 10px;">
+                        {{ consultant_total_count }} patient{{ consultant_total_count|pluralize }}
+                    </span>
+                </h3>
+                <span style="font-size: 11px; color: #64748b;">
+                    Simulated since {{ two_months_ago|date:"d.m.y" }} (Newest first)
+                </span>
+            </div>
+
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <!-- View Switcher: Patients allotted to me (Consultant) or Group Dropdown -->
+                <form method="GET" action="{% url 'dashboard' %}" style="display: flex; align-items: center; gap: 6px; margin: 0;">
+                    {% if consultant_query %}<input type="hidden" name="q" value="{{ consultant_query }}">{% endif %}
+                    <label for="consultantGroupSelect" style="font-size: 11px; font-weight: 700; color: #003366;">View:</label>
+                    <select id="consultantGroupSelect" name="group" onchange="this.form.submit()"
+                            style="padding: 4px 10px; font-size: 12px; font-weight: 600; border: 1px solid #003366; border-radius: 4px; background: #ffffff; color: #003366; cursor: pointer;">
+                        {% if is_resident_dashboard %}
+                            {% if accepted_groups %}
+                                <option value="" {% if not selected_group_id %}selected{% endif %}>All My Groups</option>
+                                {% for grp in accepted_groups %}
+                                <option value="{{ grp.id }}" {% if selected_group_id == grp.id|stringformat:"s" %}selected{% endif %}>{{ grp.name }}</option>
+                                {% endfor %}
+                            {% else %}
+                                <option value="">-- No Active Groups --</option>
+                            {% endif %}
+                        {% else %}
+                            <option value="" {% if not selected_group_id %}selected{% endif %}>Patients allotted to me</option>
+                            {% for grp in accepted_groups %}
+                            <option value="{{ grp.id }}" {% if selected_group_id == grp.id|stringformat:"s" %}selected{% endif %}>{{ grp.name }}</option>
+                            {% endfor %}
+                        {% endif %}
+                    </select>
+                </form>
+
+                <!-- Search within selected view -->
+                <form method="GET" action="{% url 'dashboard' %}" style="display: flex; align-items: center; gap: 4px; margin: 0;">
+                    {% if selected_group_id %}<input type="hidden" name="group" value="{{ selected_group_id }}">{% endif %}
+                    <input type="text" name="q" value="{{ consultant_query }}" placeholder="Search MR, Name, Diagnosis..."
+                           style="padding: 4px 9px; font-size: 12px; border: 1px solid #94a3b8; border-radius: 4px; width: 190px;">
+                    <button type="submit" class="action-ribbon-btn btn-highlight" style="padding: 4px 10px; font-size: 11px; cursor: pointer;">🔍</button>
+                    {% if consultant_query %}
+                    <a href="{% url 'dashboard' %}{% if selected_group_id %}?group={{ selected_group_id }}{% endif %}" class="action-ribbon-btn" style="padding: 4px 8px; font-size: 11px;">Clear</a>
+                    {% endif %}
+                </form>
+            </div>
+        </div>
+
+        <div style="overflow-x: auto;">
+            <table class="excel-table" style="width: 100%; border-collapse: collapse; font-size: 12px;">
+                <thead>
+                    <tr style="background: #003366; color: #ffffff;">
+                        <th style="padding: 7px 8px; text-align: left; white-space: nowrap;">MR No</th>
+                        <th style="padding: 7px 8px; text-align: left;">Patient Name</th>
+                        <th style="padding: 7px 8px; text-align: center; white-space: nowrap;">Age/Sex</th>
+                        <th style="padding: 7px 8px; text-align: left;">Diagnosis</th>
+                        {% if is_group_view %}
+                        <th style="padding: 7px 8px; text-align: left; white-space: nowrap;">Consultant</th>
+                        {% endif %}
+                        <th style="padding: 7px 8px; text-align: center; white-space: nowrap;">Sim Date</th>
+                        <th style="padding: 7px 8px; text-align: left; white-space: nowrap;">Simulated for</th>
+                        <th style="padding: 7px 8px; text-align: center; white-space: nowrap;">Date of start</th>
+                        <th style="padding: 7px 8px; text-align: center; white-space: nowrap;">Contour submitted on</th>
+                        <th style="padding: 7px 8px; text-align: center; white-space: nowrap;">Plan approved on</th>
+                        <th style="padding: 7px 8px; text-align: left; min-width: 210px;">Status</th>
+                        <th style="padding: 7px 8px; text-align: left; min-width: 170px;">Notes</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for s in consultant_page_obj %}
+                    <tr style="border-bottom: 1px solid #e2e8f0;">
+                        <td style="padding: 6px 8px; white-space: nowrap;">
+                            <a href="{% url 'patient_detail' s.patient.id %}" style="font-weight: 700; color: #003366; text-decoration: none;">{{ s.patient.mr_no }}</a>
+                        </td>
+                        <td style="padding: 6px 8px; font-weight: 600; color: #0f172a;">
+                            <a href="{% url 'patient_detail' s.patient.id %}" style="color: inherit; text-decoration: none;">{{ s.patient.pt_name }}</a>
+                        </td>
+                        <td style="padding: 6px 8px; text-align: center; white-space: nowrap;">
+                            {{ s.patient.age|default:"-" }}/{{ s.patient.sex|default:"-" }}
+                        </td>
+                        <td style="padding: 6px 8px;">{{ s.patient.diagnosis|default:"--"|truncatechars:38 }}</td>
+                        {% if is_group_view %}
+                        <td style="padding: 6px 8px; white-space: nowrap;">{{ s.patient.consultant_display|default:"--" }}</td>
+                        {% endif %}
+                        <td style="padding: 6px 8px; text-align: center; white-space: nowrap;">{{ s.date_of_sim|date:"d.m.y" }}</td>
+                        <td style="padding: 6px 8px; white-space: nowrap;">{{ s.simulated_for.name|default:"--" }}</td>
+                        <td style="padding: 6px 8px; text-align: center; white-space: nowrap;">
+                            {% if s.date_of_start %}
+                                <span style="font-weight: 600; color: #003366;">{{ s.date_of_start|date:"d.m.y" }}</span>
+                                {% if s.machine %}<div style="font-size: 10px; color: #64748b;">{{ s.machine.machine_code|default:s.machine.name }}</div>{% endif %}
+                            {% else %}
+                                <span style="background: #fef3c7; color: #92400e; padding: 1px 6px; border-radius: 3px; font-weight: 700; font-size: 11px;">NS</span>
+                            {% endif %}
+                        </td>
+                        <td style="padding: 6px 8px; text-align: center; white-space: nowrap;">
+                            {% if s.contour_submitted_on %}{{ s.contour_submitted_on|date:"d.m.y" }}{% else %}--{% endif %}
+                        </td>
+                        <td style="padding: 6px 8px; text-align: center; white-space: nowrap;">
+                            {% if s.plan_approved_on %}{{ s.plan_approved_on|date:"d.m.y" }}{% else %}--{% endif %}
+                        </td>
+                        <td style="padding: 6px 8px;">
+                            <div style="display: flex; align-items: center; justify-content: space-between; gap: 6px;">
+                                <button type="button"
+                                        onclick="openConsultantStatusModal(this)"
+                                        data-sched-id="{{ s.id }}"
+                                        data-pt-name="{{ s.patient.pt_name|escapejs }}"
+                                        data-mr-no="{{ s.patient.mr_no }}"
+                                        data-contour="{{ s.contour_submitted_on|date:'Y-m-d'|default:'' }}"
+                                        data-plan="{{ s.plan_approved_on|date:'Y-m-d'|default:'' }}"
+                                        title="Click to update Contour Submitted / Plan Approved dates or add a note"
+                                        style="text-align: left; border-radius: 4px; padding: 4px 8px; font-size: 11px; font-weight: 600; cursor: pointer; flex: 1;
+                                        {% if s.consultant_status_kind == 'started' %}
+                                            background: #dcfce7; color: #166534; border: 1px solid #86efac;
+                                        {% elif s.consultant_status_kind == 'plan_approved' %}
+                                            background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd;
+                                        {% elif s.consultant_status_kind == 'contour_submitted' %}
+                                            background: #e0f2fe; color: #0369a1; border: 1px solid #7dd3fc;
+                                        {% else %}
+                                            background: #f8fafc; color: #475569; border: 1px dashed #94a3b8;
+                                        {% endif %}">
+                                    {{ s.consultant_status_text }}
+                                </button>
+                                {% if s.consultant_status_kind == 'started' and not is_resident_dashboard %}
+                                <form method="POST" action="{% url 'consultant_course_hide' s.id %}" style="margin: 0; display: inline;" onsubmit="return confirm('Acknowledge EBRT start and hide {{ s.patient.pt_name|escapejs }} from your dashboard queue?');">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="group_id" value="{{ selected_group_id }}">
+                                    <input type="hidden" name="page" value="{{ consultant_page_obj.number }}">
+                                    <input type="hidden" name="q" value="{{ consultant_query }}">
+                                    <button type="submit" title="Acknowledge & hide started patient from dashboard queue"
+                                            style="background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; border-radius: 4px; padding: 4px 7px; font-size: 10.5px; font-weight: 700; cursor: pointer; white-space: nowrap;">
+                                        ✓ Hide
+                                    </button>
+                                </form>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td style="padding: 6px 8px; cursor: pointer;"
+                            onclick="openConsultantNotesModal(this)"
+                            data-sched-id="{{ s.id }}"
+                            data-pt-name="{{ s.patient.pt_name|escapejs }}"
+                            data-mr-no="{{ s.patient.mr_no }}"
+                            data-notes="{{ s.consultant_notes|default:'' }}"
+                            title="Click to view or add clinical notes">
+                            {% if s.consultant_notes %}
+                                <div style="font-size: 11px; color: #1e293b; background: #fffbeb; border: 1px solid #fde68a; border-radius: 4px; padding: 4px 6px; line-height: 1.35;">
+                                    {{ s.consultant_notes|linebreaksbr }}
+                                </div>
+                            {% else %}
+                                <span style="font-size: 11px; color: #64748b; border: 1px dashed #cbd5e1; border-radius: 4px; padding: 3px 8px; display: inline-block;">
+                                    + Add Note
+                                </span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="{% if is_group_view %}12{% else %}11{% endif %}" style="padding: 28px; text-align: center; color: #64748b;">
+                            {% if is_resident_dashboard and not accepted_groups %}
+                                You are not currently in any active clinical group. Accept an invite from a Consultant to access group patients.
+                            {% else %}
+                                No teletherapy patients simulated in the last 2 months for this view.
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if consultant_page_obj.has_other_pages %}
+        <div style="background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 8px 16px; display: flex; justify-content: space-between; align-items: center; font-size: 12px;">
+            <span style="color: #475569;">
+                Page {{ consultant_page_obj.number }} of {{ consultant_page_obj.paginator.num_pages }} (Max 15 per page)
+            </span>
+            <div style="display: flex; gap: 4px;">
+                {% if consultant_page_obj.has_previous %}
+                <a href="?page={{ consultant_page_obj.previous_page_number }}{% if selected_group_id %}&group={{ selected_group_id }}{% endif %}{% if consultant_query %}&q={{ consultant_query|urlencode }}{% endif %}" class="action-ribbon-btn" style="padding: 3px 9px; font-size: 11px;">← Prev</a>
+                {% endif %}
+                {% if consultant_page_obj.has_next %}
+                <a href="?page={{ consultant_page_obj.next_page_number }}{% if selected_group_id %}&group={{ selected_group_id }}{% endif %}{% if consultant_query %}&q={{ consultant_query|urlencode }}{% endif %}" class="action-ribbon-btn" style="padding: 3px 9px; font-size: 11px;">Next →</a>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+    </div>
+    {% elif not CAN_VIEW_PENDING_PATIENTS and not query %}
     <!-- Dedicated Search Portal for Front Desk & Nursing (who do not see the pending patients list) -->
     <div style="background: #ffffff; border: 2px solid #003366; border-radius: 6px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); padding: 36px 24px; text-align: center; margin-bottom: 20px;">
         <div style="font-size: 40px; margin-bottom: 10px;">🔍</div>
@@ -953,6 +1275,217 @@
 </div>
 {% endif %}
 
+<!-- Modal: Consultant Status (Contour / Plan Approval Dates + Optional Note) -->
+<div id="consultantStatusModal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 1060; align-items: center; justify-content: center;">
+    <div style="background: #ffffff; border-radius: 8px; width: 460px; max-width: 95%; box-shadow: 0 10px 25px rgba(0,0,0,0.25); overflow: hidden; border: 2px solid #003366;">
+        <div style="background: #003366; color: #ffffff; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center;">
+            <strong style="font-size: 14px;">🩺 Update Contour &amp; Plan Status</strong>
+            <button type="button" onclick="closeConsultantStatusModal()" style="background: none; border: none; color: #ffffff; font-size: 20px; cursor: pointer; line-height: 1;">&times;</button>
+        </div>
+        <form method="POST" id="consultantStatusForm" action="" style="padding: 16px;">
+            {% csrf_token %}
+            <input type="hidden" name="group_id" value="{{ selected_group_id }}">
+            <input type="hidden" name="page" value="{{ consultant_page_obj.number|default:'' }}">
+            <input type="hidden" name="q" value="{{ consultant_query|default:'' }}">
+            <div style="background: #f0f4f8; border: 1px solid #cbd5e1; border-radius: 4px; padding: 8px 10px; margin-bottom: 12px; font-size: 12.5px; color: #0f172a;">
+                <strong id="csModalPtName"></strong> &nbsp;|&nbsp; MR No: <span id="csModalMrNo" style="font-family: Consolas, monospace; font-weight: bold;"></span>
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
+                <div>
+                    <label for="csContourInput" style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 4px;">Contour Submitted On:</label>
+                    <input type="date" id="csContourInput" name="contour_submitted_on" style="width: 100%; padding: 6px 8px; border: 1px solid #94a3b8; border-radius: 4px; font-size: 12.5px;">
+                </div>
+                <div>
+                    <label for="csPlanInput" style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 4px;">Plan Approved On:</label>
+                    <input type="date" id="csPlanInput" name="plan_approved_on" style="width: 100%; padding: 6px 8px; border: 1px solid #94a3b8; border-radius: 4px; font-size: 12.5px;">
+                </div>
+            </div>
+            <div style="margin-bottom: 14px;">
+                <label for="csOptionalNoteInput" style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 4px;">Add Clinical Note (Optional — saved with date &amp; time):</label>
+                <textarea id="csOptionalNoteInput" name="note_text" rows="2" placeholder="Optional note to append to Notes column..."
+                          style="width: 100%; box-sizing: border-box; padding: 7px 9px; border: 1px solid #94a3b8; border-radius: 4px; font-size: 12px; resize: vertical;"></textarea>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid #e2e8f0; padding-top: 10px;">
+                <button type="button" onclick="closeConsultantStatusModal()" class="action-ribbon-btn" style="padding: 6px 14px; font-size: 12px;">Cancel</button>
+                <button type="submit" class="action-ribbon-btn btn-highlight" style="padding: 6px 16px; font-size: 12px; font-weight: bold; cursor: pointer;">💾 Save Status</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: Consultant Notes -->
+<div id="consultantNotesModal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 1060; align-items: center; justify-content: center;">
+    <div style="background: #ffffff; border-radius: 8px; width: 470px; max-width: 95%; box-shadow: 0 10px 25px rgba(0,0,0,0.25); overflow: hidden; border: 2px solid #003366;">
+        <div style="background: #003366; color: #ffffff; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center;">
+            <strong style="font-size: 14px;">📝 Consultant Notes</strong>
+            <button type="button" onclick="closeConsultantNotesModal()" style="background: none; border: none; color: #ffffff; font-size: 20px; cursor: pointer; line-height: 1;">&times;</button>
+        </div>
+        <form method="POST" id="consultantNotesForm" action="" style="padding: 16px;">
+            {% csrf_token %}
+            <input type="hidden" name="group_id" value="{{ selected_group_id }}">
+            <input type="hidden" name="page" value="{{ consultant_page_obj.number|default:'' }}">
+            <input type="hidden" name="q" value="{{ consultant_query|default:'' }}">
+            <div style="background: #f0f4f8; border: 1px solid #cbd5e1; border-radius: 4px; padding: 8px 10px; margin-bottom: 10px; font-size: 12.5px; color: #0f172a;">
+                <strong id="cnModalPtName"></strong> &nbsp;|&nbsp; MR No: <span id="cnModalMrNo" style="font-family: Consolas, monospace; font-weight: bold;"></span>
+            </div>
+            <div id="cnExistingWrap" style="display: none; margin-bottom: 10px;">
+                <div style="font-size: 11px; font-weight: 700; color: #475569; margin-bottom: 4px;">Existing Notes:</div>
+                <pre id="cnExistingNotes" style="margin: 0; white-space: pre-wrap; font-family: inherit; font-size: 11.5px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 4px; padding: 8px; max-height: 130px; overflow-y: auto;"></pre>
+            </div>
+            <div style="margin-bottom: 14px;">
+                <label for="cnNoteInput" style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 4px;">New Note (Date &amp; Time added automatically):</label>
+                <textarea id="cnNoteInput" name="note_text" rows="3" required placeholder="Enter clinical note, contouring/plan instruction, or remarks..."
+                          style="width: 100%; box-sizing: border-box; padding: 8px; border: 1px solid #94a3b8; border-radius: 4px; font-size: 12.5px; resize: vertical;"></textarea>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid #e2e8f0; padding-top: 10px;">
+                <button type="button" onclick="closeConsultantNotesModal()" class="action-ribbon-btn" style="padding: 6px 14px; font-size: 12px;">Cancel</button>
+                <button type="submit" class="action-ribbon-btn btn-highlight" style="padding: 6px 16px; font-size: 12px; font-weight: bold; cursor: pointer;">💾 Save Note</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+{% if is_consultant_dashboard and not is_resident_dashboard %}
+<!-- Modal: Add Clinical Group (Consultant Dashboard - Multi-Select DB Consultants & Residents) -->
+<div id="addClinicalGroupModal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 1060; align-items: center; justify-content: center;">
+    <div style="background: #ffffff; border-radius: 8px; width: 520px; max-width: 95%; box-shadow: 0 10px 25px rgba(0,0,0,0.25); overflow: hidden; border: 2px solid #0f766e;">
+        <div style="background: #0f766e; color: #ffffff; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center;">
+            <strong style="font-size: 14px;">👥 Add clinical Groups</strong>
+            <button type="button" onclick="closeAddClinicalGroupModal()" style="background: none; border: none; color: #ffffff; font-size: 20px; cursor: pointer; line-height: 1;">&times;</button>
+        </div>
+        <form method="POST" action="{% url 'consultant_clinical_group_create' %}" style="padding: 16px;">
+            {% csrf_token %}
+            <div style="margin-bottom: 12px;">
+                <label for="cgNameInput" style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 4px;">Group Name: *</label>
+                <input type="text" id="cgNameInput" name="name" required placeholder="e.g. Unit I Team, Neuro Group, Breast MDT..."
+                       style="width: 100%; box-sizing: border-box; padding: 7px 10px; border: 1px solid #94a3b8; border-radius: 4px; font-size: 12.5px;">
+            </div>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
+                <div>
+                    <label style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 4px;">Invite Consultants (Multi-select):</label>
+                    <div style="border: 1px solid #94a3b8; border-radius: 4px; padding: 6px 8px; max-height: 145px; overflow-y: auto; background: #f8fafc;">
+                        {% for cu in other_consultant_users %}
+                        <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 2px; cursor: pointer;">
+                            <input type="checkbox" name="consultant_user_ids" value="{{ cu.id }}" class="cg-member-cb">
+                            <span>{{ cu.profile.display_name|default:cu.username }}</span>
+                        </label>
+                        {% empty %}
+                        <div style="font-size: 11px; color: #64748b;">No other approved Consultants in database.</div>
+                        {% endfor %}
+                    </div>
+                </div>
+                <div>
+                    <label style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 4px;">Invite Residents (Multi-select):</label>
+                    <div style="border: 1px solid #94a3b8; border-radius: 4px; padding: 6px 8px; max-height: 145px; overflow-y: auto; background: #f8fafc;">
+                        {% for ru in resident_users %}
+                        <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 2px; cursor: pointer;">
+                            <input type="checkbox" name="resident_user_ids" value="{{ ru.id }}" class="cg-member-cb">
+                            <span>{{ ru.profile.display_name|default:ru.username }}</span>
+                        </label>
+                        {% empty %}
+                        <div style="font-size: 11px; color: #64748b;">No approved Residents in database.</div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+            <div style="font-size: 11px; color: #475569; margin-bottom: 12px; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 4px; padding: 6px 8px;">
+                ℹ️ Selected Consultants &amp; Residents will receive a group invitation to accept on their Dashboard.
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid #e2e8f0; padding-top: 10px;">
+                <button type="button" onclick="closeAddClinicalGroupModal()" class="action-ribbon-btn" style="padding: 6px 14px; font-size: 12px;">Cancel</button>
+                <button type="submit" class="action-ribbon-btn" style="padding: 6px 16px; font-size: 12px; font-weight: bold; background: #0f766e; color: #ffffff; border-color: #0d5c56; cursor: pointer;">💾 Create Group &amp; Send Invites</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: Add Consultants & Residents to Existing Group (Multi-Select) -->
+<div id="addGroupMembersModal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 1060; align-items: center; justify-content: center;">
+    <div style="background: #ffffff; border-radius: 8px; width: 520px; max-width: 95%; box-shadow: 0 10px 25px rgba(0,0,0,0.25); overflow: hidden; border: 2px solid #003366;">
+        <div style="background: #003366; color: #ffffff; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center;">
+            <strong style="font-size: 14px;">➕ Invite Members to <span id="agmGroupName"></span></strong>
+            <button type="button" onclick="closeAddGroupMembersModal()" style="background: none; border: none; color: #ffffff; font-size: 20px; cursor: pointer; line-height: 1;">&times;</button>
+        </div>
+        <form method="POST" id="addGroupMembersForm" action="" style="padding: 16px;">
+            {% csrf_token %}
+            <input type="hidden" name="group_id" value="{{ selected_group_id }}">
+            <input type="hidden" name="page" value="{{ consultant_page_obj.number|default:'' }}">
+            <input type="hidden" name="q" value="{{ consultant_query|default:'' }}">
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px;">
+                <div>
+                    <label style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 4px;">Consultants (Multi-select):</label>
+                    <div style="border: 1px solid #94a3b8; border-radius: 4px; padding: 6px 8px; max-height: 150px; overflow-y: auto; background: #f8fafc;">
+                        {% for cu in other_consultant_users %}
+                        <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 2px; cursor: pointer;">
+                            <input type="checkbox" name="consultant_user_ids" value="{{ cu.id }}" class="agm-member-cb">
+                            <span>{{ cu.profile.display_name|default:cu.username }}</span>
+                        </label>
+                        {% empty %}
+                        <div style="font-size: 11px; color: #64748b;">No other Consultants available.</div>
+                        {% endfor %}
+                    </div>
+                </div>
+                <div>
+                    <label style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 4px;">Residents (Multi-select):</label>
+                    <div style="border: 1px solid #94a3b8; border-radius: 4px; padding: 6px 8px; max-height: 150px; overflow-y: auto; background: #f8fafc;">
+                        {% for ru in resident_users %}
+                        <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 2px; cursor: pointer;">
+                            <input type="checkbox" name="resident_user_ids" value="{{ ru.id }}" class="agm-member-cb">
+                            <span>{{ ru.profile.display_name|default:ru.username }}</span>
+                        </label>
+                        {% empty %}
+                        <div style="font-size: 11px; color: #64748b;">No approved Residents available.</div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+            <div style="display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid #e2e8f0; padding-top: 10px;">
+                <button type="button" onclick="closeAddGroupMembersModal()" class="action-ribbon-btn" style="padding: 6px 14px; font-size: 12px;">Cancel</button>
+                <button type="submit" class="action-ribbon-btn btn-highlight" style="padding: 6px 16px; font-size: 12px; font-weight: bold; cursor: pointer;">✉️ Send Invites</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal: Assign Patients to Clinical Group -->
+<div id="assignGroupPatientsModal" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 1060; align-items: center; justify-content: center;">
+    <div style="background: #ffffff; border-radius: 8px; width: 500px; max-width: 95%; box-shadow: 0 10px 25px rgba(0,0,0,0.25); overflow: hidden; border: 2px solid #166534;">
+        <div style="background: #166534; color: #ffffff; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center;">
+            <strong style="font-size: 14px;">📋 Assign Patients to <span id="agpGroupName"></span></strong>
+            <button type="button" onclick="closeAssignGroupPatientsModal()" style="background: none; border: none; color: #ffffff; font-size: 20px; cursor: pointer; line-height: 1;">&times;</button>
+        </div>
+        <form method="POST" id="assignGroupPatientsForm" action="" style="padding: 16px;">
+            {% csrf_token %}
+            <input type="hidden" name="group_id" value="{{ selected_group_id }}">
+            <input type="hidden" name="page" value="{{ consultant_page_obj.number|default:'' }}">
+            <input type="hidden" name="q" value="{{ consultant_query|default:'' }}">
+            <div style="margin-bottom: 10px;">
+                <label for="agpMrInput" style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 4px;">Enter MR No.(s) (comma-separated):</label>
+                <input type="text" id="agpMrInput" name="mr_numbers" placeholder="e.g. 202600012, 202600015"
+                       style="width: 100%; box-sizing: border-box; padding: 7px 10px; border: 1px solid #94a3b8; border-radius: 4px; font-size: 12.5px;">
+            </div>
+            {% if assignable_patients %}
+            <div style="margin-bottom: 12px;">
+                <label style="display: block; font-size: 11.5px; font-weight: 700; color: #334155; margin-bottom: 4px;">Or Select Recent Simulated Patients (Multi-select):</label>
+                <div style="border: 1px solid #94a3b8; border-radius: 4px; padding: 6px 8px; max-height: 160px; overflow-y: auto; background: #f8fafc;">
+                    {% for ap in assignable_patients %}
+                    <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 2px; cursor: pointer;">
+                        <input type="checkbox" name="patient_ids" value="{{ ap.id }}" class="agp-patient-cb">
+                        <span><strong>{{ ap.mr_no }}</strong> — {{ ap.pt_name }} ({{ ap.diagnosis|truncatechars:25 }})</span>
+                    </label>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+            <div style="display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid #e2e8f0; padding-top: 10px;">
+                <button type="button" onclick="closeAssignGroupPatientsModal()" class="action-ribbon-btn" style="padding: 6px 14px; font-size: 12px;">Cancel</button>
+                <button type="submit" class="action-ribbon-btn" style="padding: 6px 16px; font-size: 12px; font-weight: bold; background: #166534; color: #ffffff; border-color: #14532d; cursor: pointer;">➕ Assign Selected</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+
 <script>
     // Multi-Selection and Batch Hide for Unscheduled Patients
     function toggleSelectAllPatients(checked) {
@@ -1091,6 +1624,73 @@
         modal.style.display = 'none';
     }
 
+    // Consultant Dashboard Modals
+    function openConsultantStatusModal(btn) {
+        const schedId = btn.dataset.schedId;
+        document.getElementById('csModalPtName').innerText = btn.dataset.ptName || '';
+        document.getElementById('csModalMrNo').innerText = btn.dataset.mrNo || '';
+        document.getElementById('csContourInput').value = btn.dataset.contour || '';
+        document.getElementById('csPlanInput').value = btn.dataset.plan || '';
+        document.getElementById('csOptionalNoteInput').value = '';
+        document.getElementById('consultantStatusForm').action = "{% url 'consultant_course_dates_update' 0 %}".replace('/0/', '/' + schedId + '/');
+        document.getElementById('consultantStatusModal').style.display = 'flex';
+    }
+    function closeConsultantStatusModal() {
+        document.getElementById('consultantStatusModal').style.display = 'none';
+    }
+
+    function openConsultantNotesModal(cell) {
+        const schedId = cell.dataset.schedId;
+        document.getElementById('cnModalPtName').innerText = cell.dataset.ptName || '';
+        document.getElementById('cnModalMrNo').innerText = cell.dataset.mrNo || '';
+        const existing = (cell.dataset.notes || '').trim();
+        const wrap = document.getElementById('cnExistingWrap');
+        if (existing) {
+            document.getElementById('cnExistingNotes').innerText = existing;
+            wrap.style.display = 'block';
+        } else {
+            wrap.style.display = 'none';
+        }
+        document.getElementById('cnNoteInput').value = '';
+        document.getElementById('consultantNotesForm').action = "{% url 'consultant_course_note_add' 0 %}".replace('/0/', '/' + schedId + '/');
+        document.getElementById('consultantNotesModal').style.display = 'flex';
+        setTimeout(() => document.getElementById('cnNoteInput').focus(), 50);
+    }
+    function closeConsultantNotesModal() {
+        document.getElementById('consultantNotesModal').style.display = 'none';
+    }
+
+    function openAddClinicalGroupModal() {
+        document.getElementById('cgNameInput').value = '';
+        document.querySelectorAll('.cg-member-cb').forEach(cb => { cb.checked = false; });
+        document.getElementById('addClinicalGroupModal').style.display = 'flex';
+        setTimeout(() => document.getElementById('cgNameInput').focus(), 50);
+    }
+    function closeAddClinicalGroupModal() {
+        document.getElementById('addClinicalGroupModal').style.display = 'none';
+    }
+
+    function openAddGroupMembersModal(groupId, groupName) {
+        document.getElementById('agmGroupName').innerText = groupName || '';
+        document.querySelectorAll('.agm-member-cb').forEach(cb => { cb.checked = false; });
+        document.getElementById('addGroupMembersForm').action = "{% url 'consultant_group_members_add' 0 %}".replace('/0/', '/' + groupId + '/');
+        document.getElementById('addGroupMembersModal').style.display = 'flex';
+    }
+    function closeAddGroupMembersModal() {
+        document.getElementById('addGroupMembersModal').style.display = 'none';
+    }
+
+    function openAssignGroupPatientsModal(groupId, groupName) {
+        document.getElementById('agpGroupName').innerText = groupName || '';
+        document.getElementById('agpMrInput').value = '';
+        document.querySelectorAll('.agp-patient-cb').forEach(cb => { cb.checked = false; });
+        document.getElementById('assignGroupPatientsForm').action = "{% url 'consultant_group_patients_assign' 0 %}".replace('/0/', '/' + groupId + '/');
+        document.getElementById('assignGroupPatientsModal').style.display = 'flex';
+    }
+    function closeAssignGroupPatientsModal() {
+        document.getElementById('assignGroupPatientsModal').style.display = 'none';
+    }
+
     // Close modals when clicking outside modal box
     window.onclick = function(event) {
         var quickModal = document.getElementById('quickScheduleModal');
@@ -1112,6 +1712,26 @@
         var simDateModal = document.getElementById('hideBySimDateModal');
         if (event.target == simDateModal) {
             simDateModal.style.display = "none";
+        }
+        var csModal = document.getElementById('consultantStatusModal');
+        if (event.target == csModal) {
+            csModal.style.display = "none";
+        }
+        var cnModal = document.getElementById('consultantNotesModal');
+        if (event.target == cnModal) {
+            cnModal.style.display = "none";
+        }
+        var cgModal = document.getElementById('addClinicalGroupModal');
+        if (event.target == cgModal) {
+            cgModal.style.display = "none";
+        }
+        var agmModal = document.getElementById('addGroupMembersModal');
+        if (event.target == agmModal) {
+            agmModal.style.display = "none";
+        }
+        var agpModal = document.getElementById('assignGroupPatientsModal');
+        if (event.target == agpModal) {
+            agpModal.style.display = "none";
         }
     }
 </script>

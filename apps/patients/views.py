@@ -7,7 +7,7 @@ from django.db.models import Q
 
 from django.utils import timezone
 from .models import Patient, ClinicalUnit, SEX_CHOICES, DEFAULT_SITES
-from apps.core.models import Consultant, AuditLog
+from apps.core.models import Consultant, ConsultantGroup, AuditLog
 from apps.scheduler.models import TreatmentSchedule
 from apps.core.permissions import (
     can_edit_locked_identity, can_delete_patient, can_register_patient,
@@ -29,6 +29,7 @@ def patient_register_view(request):
         return redirect('dashboard')
 
     consultants = Consultant.objects.filter(is_active=True).order_by('display_order', 'name')
+    consultant_groups = ConsultantGroup.objects.filter(is_active=True).order_by('name') if is_admin_only(request.user) else ConsultantGroup.objects.none()
     units = ClinicalUnit.objects.filter(is_active=True).order_by('display_order')
     today_date = timezone.localdate().strftime('%Y-%m-%d')
 
@@ -139,6 +140,8 @@ def patient_register_view(request):
         age = int(float(age_raw)) if age_raw else None
         unit = request.POST.get('unit', 'I').strip() or 'I'
         consultant_obj = Consultant.objects.filter(id=consultant_id).first() if consultant_id else None
+        group_id = request.POST.get('consultant_group') if is_admin_only(request.user) else None
+        consultant_group_obj = ConsultantGroup.objects.filter(id=group_id, is_active=True).first() if group_id else None
 
         reg_date = None
         if date_of_reg_raw:
@@ -160,6 +163,7 @@ def patient_register_view(request):
             diagnosis=diagnosis or 'Under Evaluation',
             site_of_treatment=None,  # Moved to Scheduling form
             primary_consultant=consultant_obj,
+            consultant_group=consultant_group_obj,
             phone_no=phone_no,
             alt_phone_no=alt_phone_no,
             created_by=request.user
@@ -183,6 +187,7 @@ def patient_register_view(request):
 
     context = {
         'consultants': consultants,
+        'consultant_groups': consultant_groups,
         'units': units,
         'sex_choices': SEX_CHOICES,
         'form_data': {},
@@ -206,6 +211,7 @@ def patient_edit_view(request, patient_id):
     patient = get_object_or_404(Patient, id=patient_id)
     can_edit_identity = can_edit_locked_identity(request.user)
     consultants = Consultant.objects.filter(is_active=True).order_by('display_order', 'name')
+    consultant_groups = ConsultantGroup.objects.filter(is_active=True).order_by('name')
 
     if request.method == 'POST':
         # Identity fields: only update if admin/subadmin
@@ -279,6 +285,10 @@ def patient_edit_view(request, patient_id):
         consultant_id = request.POST.get('primary_consultant')
         patient.primary_consultant = Consultant.objects.filter(id=consultant_id).first() if consultant_id else None
 
+        if is_admin_only(request.user):
+            group_id = request.POST.get('consultant_group')
+            patient.consultant_group = ConsultantGroup.objects.filter(id=group_id, is_active=True).first() if group_id else None
+
         patient.save()
 
         AuditLog.objects.create(
@@ -296,6 +306,7 @@ def patient_edit_view(request, patient_id):
         'patient': patient,
         'can_edit_identity': can_edit_identity,
         'consultants': consultants,
+        'consultant_groups': consultant_groups,
         'units': ClinicalUnit.objects.filter(is_active=True).order_by('display_order', 'name'),
         'sex_choices': SEX_CHOICES,
         'site_choices': DEFAULT_SITES,
