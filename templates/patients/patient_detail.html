@@ -232,6 +232,14 @@
                         <strong style="color: #991b1b;">{{ emergency_slot_date_display }}</strong>
                     </span>
                     {% endif %}
+                    {% for s in schedules %}
+                        {% if s.reschedule_outcome %}
+                        <span style="color: #86efac;">|</span>
+                        <span style="color: #92400e;">
+                            🔁 <strong>Course #{{ s.id }}:</strong> Old booking was <strong>{{ s.reschedule_outcome }}</strong>{% if s.previous_scheduled_date %} ({{ s.previous_scheduled_date|date:"d-M-Y" }}){% endif %} &mdash; New booking on: <strong style="color: #0369a1;">{{ s.date_of_start|date:"d-M-Y" }}</strong>
+                        </span>
+                        {% endif %}
+                    {% endfor %}
                 </div>
             </div>
         </div>
@@ -396,6 +404,11 @@
                                     <span class="badge-status" style="background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; font-size: 9.5px; font-weight: 700;" title="Schedule is frozen (> 1 month past scheduled date). Only Administrators can edit.">
                                         🔒 Frozen{% if is_admin_user %} <span style="font-size: 8.5px; opacity: 0.8;">(Admin)</span>{% endif %}
                                     </span>
+                                </div>
+                            {% endif %}
+                            {% if s.reschedule_history_notes %}
+                                <div style="margin-top: 4px; background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; border-radius: 4px; padding: 3px 6px; font-size: 10px; white-space: normal; text-align: left; max-width: 240px; line-height: 1.35;">
+                                    {{ s.reschedule_history_notes|linebreaksbr }}
                                 </div>
                             {% endif %}
                         </td>

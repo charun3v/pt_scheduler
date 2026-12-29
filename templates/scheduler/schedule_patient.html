@@ -132,11 +132,103 @@
 {% block content %}
 <div class="scheduler-window-container">
 
+    {% if already_scheduled_prompt and prior_scheduled_course %}
+    <!-- DUPLICATE SCHEDULE WARNING & REBOOKING WORKFLOW -->
+    <div id="alreadyScheduledCard" style="background: #fffbeb; border: 2px solid #d97706; border-radius: 6px; padding: 16px 20px; margin-bottom: 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.08);">
+        <div style="display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #fde68a; padding-bottom: 10px; margin-bottom: 12px;">
+            <span style="font-size: 22px;">⚠️</span>
+            <div>
+                <h2 style="margin: 0; font-size: 16px; color: #92400e; font-weight: 800;">
+                    This patient is already scheduled in the system
+                </h2>
+                <div style="font-size: 11.5px; color: #78350f;">Previous schedule summary (Course #{{ prior_scheduled_course.id }}):</div>
+            </div>
+        </div>
+
+        <!-- Compact One-Below-The-Other Summary -->
+        <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 5px; padding: 10px 14px; max-width: 460px; font-size: 13px; line-height: 1.7; margin-bottom: 14px;">
+            <div><strong style="color: #003366; display: inline-block; width: 115px;">MR No:</strong> {{ prior_scheduled_course.patient.mr_no }}</div>
+            <div><strong style="color: #003366; display: inline-block; width: 115px;">Patient Name:</strong> {{ prior_scheduled_course.patient.pt_name }}</div>
+            <div><strong style="color: #003366; display: inline-block; width: 115px;">Age / Sex:</strong> {{ prior_scheduled_course.patient.age|default:"-" }} Yrs / {{ prior_scheduled_course.patient.get_sex_display }}</div>
+            <div><strong style="color: #003366; display: inline-block; width: 115px;">Sim Date:</strong> {{ prior_scheduled_course.date_of_sim|date:"d-M-Y"|default:"-" }}</div>
+            <div><strong style="color: #003366; display: inline-block; width: 115px;">Date of Start:</strong> <strong style="color: #166534;">{{ prior_scheduled_course.date_of_start|date:"d-M-Y"|default:"Unscheduled" }}</strong></div>
+            <div><strong style="color: #003366; display: inline-block; width: 115px;">Machine:</strong> <strong>{{ prior_scheduled_course.machine.name|default:"Unassigned" }}</strong>{% if prior_scheduled_course.shift %} [Shift {{ prior_scheduled_course.shift.name }}]{% endif %}</div>
+        </div>
+
+        <div style="font-size: 14px; font-weight: 700; color: #0f172a; margin-bottom: 10px;">
+            Do you want to book again?
+        </div>
+        <div style="display: flex; gap: 10px; align-items: center; margin-bottom: 8px;">
+            <a href="{% url 'patient_detail' patient.id %}" class="action-ribbon-btn" style="padding: 6px 18px; font-size: 12.5px; font-weight: 700;">
+                ← No, Go Back
+            </a>
+            <button type="button" onclick="document.getElementById('rebookYesPanel').style.display='block';"
+                    class="action-ribbon-btn btn-highlight" style="padding: 6px 18px; font-size: 12.5px; font-weight: 700; cursor: pointer;">
+                Yes, Book Again →
+            </button>
+        </div>
+
+        <!-- Step 2: Status of the Old Booking -->
+        <div id="rebookYesPanel" style="display: none; margin-top: 14px; background: #ffffff; border: 1px solid #94a3b8; border-radius: 6px; padding: 14px 16px;">
+            <div style="font-size: 13px; font-weight: 800; color: #003366; margin-bottom: 8px;">
+                Old Booking Details (Course #{{ prior_scheduled_course.id }}):
+            </div>
+            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 4px; padding: 8px 12px; font-size: 12px; color: #334155; margin-bottom: 12px; display: flex; flex-wrap: wrap; gap: 14px;">
+                <span><strong>Status:</strong> {{ prior_scheduled_course.status }}</span>
+                <span><strong>Site:</strong> {{ prior_scheduled_course.site_of_treatment|default:"-" }}</span>
+                <span><strong>Intent:</strong> {{ prior_scheduled_course.intent.name|default:"-" }}</span>
+                <span><strong>Dose / Fx:</strong> {{ prior_scheduled_course.dose_planned|default:"-" }} Gy / {{ prior_scheduled_course.no_of_fractions|default:"-" }} Fr</span>
+                <span><strong>Technique:</strong> {{ prior_scheduled_course.technique.name|default:"-" }}</span>
+                <span><strong>Date of Start:</strong> {{ prior_scheduled_course.date_of_start|date:"d-M-Y"|default:"Unscheduled" }}</span>
+                <span><strong>Machine:</strong> {{ prior_scheduled_course.machine.name|default:"Unassigned" }}</span>
+            </div>
+
+            <div style="font-size: 13px; font-weight: 700; color: #0f172a; margin-bottom: 10px;">
+                Status of the Old Booking:
+            </div>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                <a href="{% url 'schedule_patient' patient.id %}?rebook_mode=completed&prior_id={{ prior_scheduled_course.id }}"
+                   class="action-ribbon-btn" style="padding: 8px 14px; font-size: 12.5px; font-weight: 700; background: #dcfce7; color: #166534; border: 1px solid #86efac;">
+                    ✅ Completed <span style="font-weight: normal; font-size: 11px;">(New booking)</span>
+                </a>
+                <a href="{% url 'schedule_patient' patient.id %}?rebook_mode=cancelled&prior_id={{ prior_scheduled_course.id }}"
+                   class="action-ribbon-btn" style="padding: 8px 14px; font-size: 12.5px; font-weight: 700; background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5;">
+                    ❌ Cancelled <span style="font-weight: normal; font-size: 11px;">(Update old date to new date &amp; log)</span>
+                </a>
+                <a href="{% url 'schedule_patient' patient.id %}?rebook_mode=deferred&prior_id={{ prior_scheduled_course.id }}"
+                   class="action-ribbon-btn" style="padding: 8px 14px; font-size: 12.5px; font-weight: 700; background: #fef3c7; color: #92400e; border: 1px solid #fcd34d;">
+                    ⏸ Deferred <span style="font-weight: normal; font-size: 11px;">(Update old date to new date &amp; log)</span>
+                </a>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <div id="schedulerFormWrapper" {% if already_scheduled_prompt %}style="display: none;"{% endif %}>
+    {% if rebook_mode == 'completed' and rebook_prior_course %}
+    <div style="background: #dcfce7; border: 1px solid #86efac; color: #166534; border-radius: 5px; padding: 8px 12px; margin-bottom: 10px; font-size: 12.5px;">
+        ✅ <strong>Old Booking Status: Completed</strong> (Course #{{ rebook_prior_course.id }} on {{ rebook_prior_course.machine.name|default:'Unassigned' }}, {{ rebook_prior_course.date_of_start|date:'d-M-Y'|default:'Unscheduled' }}). Submitting below will mark it Completed and create a <strong>New Booking</strong>.
+    </div>
+    {% elif rebook_mode == 'cancelled' and rebook_prior_course %}
+    <div style="background: #fee2e2; border: 1px solid #fca5a5; color: #991b1b; border-radius: 5px; padding: 8px 12px; margin-bottom: 10px; font-size: 12.5px;">
+        ❌ <strong>Old Booking Status: Cancelled</strong> (Course #{{ rebook_prior_course.id }}, Old Start: {{ rebook_prior_course.date_of_start|date:'d-M-Y'|default:'Unscheduled' }} on {{ rebook_prior_course.machine.name|default:'Unassigned' }}). Select the new date/machine below — the schedule date will be updated cleanly and logged.
+    </div>
+    {% elif rebook_mode == 'deferred' and rebook_prior_course %}
+    <div style="background: #fef3c7; border: 1px solid #fcd34d; color: #92400e; border-radius: 5px; padding: 8px 12px; margin-bottom: 10px; font-size: 12.5px;">
+        ⏸ <strong>Old Booking Status: Deferred</strong> (Course #{{ rebook_prior_course.id }}, Old Start: {{ rebook_prior_course.date_of_start|date:'d-M-Y'|default:'Unscheduled' }} on {{ rebook_prior_course.machine.name|default:'Unassigned' }}). Select the new date/machine below — the schedule date will be updated cleanly and logged.
+    </div>
+    {% endif %}
+
     <!-- Form encapsulates registration editable fields and scheduling fields -->
     <form method="POST" id="scheduleForm" onsubmit="return validateScheduleSubmission();">
         {% csrf_token %}
+        {% if rebook_mode %}
+        <input type="hidden" name="rebook_mode" value="{{ rebook_mode }}">
+        <input type="hidden" name="prior_id" value="{{ rebook_prior_id }}">
+        {% endif %}
+        <input type="hidden" name="form_action" id="hiddenFormAction" value="approve_schedule">
 
-        {% if prev_course_needs_completion and latest_prev %}
+        {% if prev_course_needs_completion and latest_prev and rebook_mode != 'completed' %}
         <!-- PREVIOUS COURSE STATUS CONFIRMATION PROMPT -->
         <div style="background: #fffbeb; border: 2px solid #f59e0b; border-radius: 6px; padding: 12px 16px; margin-bottom: 14px;">
             <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 8px;">
@@ -515,12 +607,12 @@
                     <a href="{% url 'patient_detail' patient.id %}" class="action-ribbon-btn" style="padding: 5px 14px; font-size: 12px;">
                         Cancel
                     </a>
-                    <button type="submit" name="form_action" value="draft" onclick="gFormAction='draft';"
+                    <button type="submit" id="btnSaveDraft" onclick="setFormActionMode('draft');"
                             class="action-ribbon-btn" style="padding: 5px 16px; font-size: 12px; font-weight: 600; cursor: pointer; background: #eef2f5; color: #24292f; border: 1px solid #d0d7de;"
                             title="Save clinical parameters as Draft without booking machine slots">
                         💾 Save as Draft
                     </button>
-                    <button type="submit" name="form_action" value="approve_schedule" onclick="gFormAction='approve_schedule';"
+                    <button type="submit" id="btnApproveSchedule" onclick="setFormActionMode('approve_schedule');"
                             class="action-ribbon-btn btn-highlight" style="padding: 5px 18px; font-size: 12px; font-weight: 600; cursor: pointer;"
                             title="Validate parameters and allocate slot on daily machine start list">
                         ⚡ Approve & Schedule
@@ -530,6 +622,7 @@
         </div>
 
     </form>
+    </div>
 </div>
 {% endblock %}
 
@@ -542,6 +635,13 @@
     let gCurrentScheduledDate = "{{ schedule.date_of_start|date:'Y-m-d'|default:'' }}";
     let gCurrentShiftId = "{{ schedule.shift_id|default:'' }}";
     let gFormAction = 'approve_schedule';
+    let gIsSubmitting = false;
+
+    function setFormActionMode(mode) {
+        gFormAction = mode;
+        const hiddenAction = document.getElementById('hiddenFormAction');
+        if (hiddenAction) hiddenAction.value = mode;
+    }
 
     // Toggle between Teletherapy and Brachytherapy UI
     function handleModalityChange() {
@@ -879,8 +979,25 @@
         `;
     }
 
+    function lockSchedulerSubmitButtons() {
+        gIsSubmitting = true;
+        const btnDraft = document.getElementById('btnSaveDraft');
+        const btnApprove = document.getElementById('btnApproveSchedule');
+        if (btnDraft) btnDraft.disabled = true;
+        if (btnApprove) {
+            btnApprove.disabled = true;
+            btnApprove.innerText = '⏳ Saving Schedule...';
+        }
+    }
+
     // Validation on Submit
     function validateScheduleSubmission() {
+        if (gIsSubmitting) {
+            return false;
+        }
+        const hiddenAction = document.getElementById('hiddenFormAction');
+        if (hiddenAction) hiddenAction.value = gFormAction;
+
         // Validate previous course actual start date >= simulation date (if previous course is EBRT)
         const prevStartInput = document.getElementById('prev_actual_start_date');
         const prevCompRadios = document.getElementsByName('prev_is_completed');
@@ -912,6 +1029,7 @@
 
         if (gFormAction === 'draft') {
             // Saving as draft bypasses mandatory slot and machine requirements
+            lockSchedulerSubmitButtons();
             return true;
         }
 
@@ -1002,6 +1120,7 @@
             }
         }
 
+        lockSchedulerSubmitButtons();
         return true;
     }
 

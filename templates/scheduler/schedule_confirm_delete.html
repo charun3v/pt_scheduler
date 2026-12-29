@@ -53,17 +53,30 @@
                 </tbody>
             </table>
 
-            <form method="POST" style="display: flex; justify-content: flex-end; gap: 12px;">
+            <form method="POST">
                 {% csrf_token %}
                 {% if next %}
                     <input type="hidden" name="next" value="{{ next }}">
                 {% endif %}
-                <a href="{% if next %}{{ next }}{% else %}{% url 'patient_detail' patient.id %}{% endif %}" class="action-ribbon-btn" style="padding: 8px 18px; font-size: 13px;">
-                    ✖ Cancel
-                </a>
-                <button type="submit" class="action-ribbon-btn btn-danger" style="padding: 8px 20px; font-size: 13px; font-weight: bold;">
-                    🗑️ Remove from Schedule List
-                </button>
+                <div style="margin-bottom: 18px;">
+                    <label for="deleteCommentInput" style="display: block; font-size: 13px; font-weight: bold; color: #24292f; margin-bottom: 6px;">
+                        Reason / Comments for Deleting Schedule: <span style="color: #dc2626;">*</span>
+                    </label>
+                    <textarea name="delete_comment" id="deleteCommentInput" rows="3" required
+                              placeholder="Enter reason / comments for removing this schedule (e.g. Duplicate booking, Plan changed, Patient declined)..."
+                              style="width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 4px; font-size: 13px; resize: vertical;">{{ delete_comment|default:'' }}</textarea>
+                    <div style="font-size: 11px; color: #64748b; margin-top: 4px;">
+                        Mandatory: Your comments will be recorded in the Admin Audit Trail.
+                    </div>
+                </div>
+                <div style="display: flex; justify-content: flex-end; gap: 12px;">
+                    <a href="{% if next %}{{ next }}{% else %}{% url 'patient_detail' patient.id %}{% endif %}" class="action-ribbon-btn" style="padding: 8px 18px; font-size: 13px;">
+                        ✖ Cancel
+                    </a>
+                    <button type="submit" class="action-ribbon-btn btn-danger" style="padding: 8px 20px; font-size: 13px; font-weight: bold; cursor: pointer;">
+                        🗑️ Remove from Schedule List
+                    </button>
+                </div>
             </form>
         </div>
     </div>

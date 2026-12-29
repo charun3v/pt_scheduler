@@ -275,6 +275,7 @@ class TreatmentSchedule(models.Model):
         ('In Progress', 'In Progress'),
         ('Completed', 'Completed'),
         ('Cancelled', 'Cancelled'),
+        ('Deferred', 'Deferred'),
     ]
 
     patient = models.ForeignKey(Patient, on_delete=models.CASCADE, related_name='schedules')
@@ -360,6 +361,16 @@ class TreatmentSchedule(models.Model):
         related_name='hidden_consultant_schedules'
     )
     consultant_queue_hidden_at = models.DateTimeField(null=True, blank=True)
+
+    # Rebooking / Cancellation / Deferral History Tracking
+    previous_scheduled_date = models.DateField(null=True, blank=True, verbose_name="Previous Scheduled Start Date")
+    reschedule_outcome = models.CharField(max_length=20, blank=True, default='', verbose_name="Old Booking Outcome")
+    rescheduled_at = models.DateTimeField(null=True, blank=True, verbose_name="Rebooked At")
+    rescheduled_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='rescheduled_courses'
+    )
+    reschedule_history_notes = models.TextField(blank=True, default='', verbose_name="Cancellation / Deferral History")
 
     # Audit
     created_at = models.DateTimeField(default=timezone.now)
@@ -536,6 +547,7 @@ class BrachytherapyAppointment(models.Model):
         ('Scheduled', 'Scheduled'),
         ('Completed', 'Completed'),
         ('Cancelled', 'Cancelled'),
+        ('Deferred', 'Deferred'),
     ]
 
     schedule = models.ForeignKey(

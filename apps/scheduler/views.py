@@ -78,9 +78,22 @@ def schedule_patient_view(request, patient_id):
 
     today = timezone.localdate()
 
-    # Handle specific course selection or adding a new course
+    # Handle specific course selection, duplicate check, or explicit re-booking mode
     req_schedule_id = request.GET.get('schedule_id') or request.POST.get('schedule_id')
     is_new_course = (request.GET.get('new_course') == '1') or (request.POST.get('new_course') == '1')
+    rebook_mode = (request.GET.get('rebook_mode') or request.POST.get('rebook_mode') or '').strip().lower()
+    if rebook_mode not in ('completed', 'cancelled', 'deferred'):
+        rebook_mode = ''
+    rebook_prior_id = (request.GET.get('prior_id') or request.POST.get('prior_id') or '').strip()
+
+    # Check if patient already has an active scheduled Teletherapy course in the system
+    prior_scheduled_course = patient.schedules.filter(
+        treatment_type='Teletherapy',
+        status__in=['Scheduled', 'In Progress', 'Emergency', 'Vacant'],
+    ).select_related('machine', 'shift', 'intent', 'technique').order_by('-id').first()
+
+    already_scheduled_prompt = False
+    rebook_prior_course = None
 
     if req_schedule_id:
         existing_schedule = patient.schedules.filter(id=req_schedule_id).first()
@@ -89,8 +102,22 @@ def schedule_patient_view(request, patient_id):
             if not is_admin_or_subadmin(request.user):
                 messages.error(request, "Access restricted. Only Admin and SubAdmin are authorized to edit existing scheduled treatment courses.")
                 return redirect('patient_detail', patient_id=patient.id)
+    elif rebook_mode in ('cancelled', 'deferred') and rebook_prior_id:
+        rebook_prior_course = patient.schedules.filter(id=rebook_prior_id).first()
+        if rebook_prior_course:
+            existing_schedule = rebook_prior_course
+            is_new_course = False
+        else:
+            existing_schedule = None
+            is_new_course = True
+    elif rebook_mode == 'completed' and rebook_prior_id:
+        rebook_prior_course = patient.schedules.filter(id=rebook_prior_id).first()
+        existing_schedule = None
+        is_new_course = True
     elif is_new_course:
         existing_schedule = None
+        if prior_scheduled_course and request.method == 'GET':
+            already_scheduled_prompt = True
     else:
         # Check if there is an active upcoming schedule that hasn't started yet (date_of_start is None or date_of_start >= today)
         active_candidates = [
@@ -100,17 +127,22 @@ def schedule_patient_view(request, patient_id):
         if active_candidates:
             cand = active_candidates[0]
             if cand.status == 'Scheduled' and not is_admin_or_subadmin(request.user):
-                # Patient already has an active scheduled course; non-admin cannot edit in place -> open a new course
-                messages.info(request, f"Patient already has an active scheduled course (#{cand.id}) starting {cand.date_of_start.strftime('%d-%b-%Y')}. Opening a new course.")
                 existing_schedule = None
                 is_new_course = True
+                if prior_scheduled_course and request.method == 'GET':
+                    already_scheduled_prompt = True
+            elif cand.status == 'Scheduled' and is_admin_or_subadmin(request.user) and prior_scheduled_course and request.method == 'GET':
+                # Prevent accidental duplicate re-booking even for Admin/SubAdmin unless editing explicitly via schedule_id
+                existing_schedule = None
+                is_new_course = True
+                already_scheduled_prompt = True
             else:
                 existing_schedule = cand
         else:
-            # If all existing courses have passed their date_of_start (date_of_start < today) or are completed:
-            # A new course has to be opened and a new slot has to be taken!
             existing_schedule = None
             is_new_course = True
+            if prior_scheduled_course and request.method == 'GET':
+                already_scheduled_prompt = True
 
     if existing_schedule and existing_schedule.is_frozen and not is_admin_only(request.user):
         messages.error(request, f"Treatment Course #{existing_schedule.id} is frozen (> 1 month past scheduled completion). Only Administrators can edit frozen courses.")
@@ -122,6 +154,19 @@ def schedule_patient_view(request, patient_id):
 
     latest_prev = previous_schedules.order_by('-id').first()
     prev_course_needs_completion = bool(latest_prev and not latest_prev.actual_treatment_status)
+
+    def _redirect_schedule_self():
+        base_u = reverse('schedule_patient', kwargs={'patient_id': patient.id})
+        qs_parts = []
+        if req_schedule_id:
+            qs_parts.append(f"schedule_id={req_schedule_id}")
+        elif rebook_mode and rebook_prior_id:
+            qs_parts.append(f"rebook_mode={rebook_mode}&prior_id={rebook_prior_id}")
+        elif is_new_course:
+            qs_parts.append("new_course=1")
+        if qs_parts:
+            return redirect(f"{base_u}?{'&'.join(qs_parts)}")
+        return redirect(base_u)
 
     if request.method == 'POST':
         form_action = request.POST.get('form_action', 'approve_schedule')
@@ -136,6 +181,23 @@ def schedule_patient_view(request, patient_id):
                 except ValueError:
                     continue
             return None
+
+        # Duplicate safeguard: when creating a new scheduled Teletherapy course on a patient who already
+        # has an active scheduled course, require explicit rebook_mode, prev_course completion, or course tagging.
+        if (
+            not is_draft_action
+            and existing_schedule is None
+            and prior_scheduled_course is not None
+            and rebook_mode == ''
+            and not request.POST.get('prev_course_id')
+            and not request.POST.get('tagged_to')
+        ):
+            messages.warning(
+                request,
+                "This patient is already scheduled in the system. Confirm below if you want to book again."
+            )
+            already_scheduled_prompt = True
+            return _redirect_schedule_self()
 
         # Handle previous course completion if submitted
         prev_course_id = request.POST.get('prev_course_id')
@@ -370,52 +432,137 @@ def schedule_patient_view(request, patient_id):
 
         if not mach_obj:
             messages.error(request, "Machine selection is mandatory for scheduling.")
-            return redirect('schedule_patient', patient_id=patient.id)
+            return _redirect_schedule_self()
 
         if not start_date:
             messages.error(request, "Treatment Start Date is mandatory for scheduling.")
-            return redirect('schedule_patient', patient_id=patient.id)
+            return _redirect_schedule_self()
 
         if sim_date and start_date and start_date < sim_date:
             messages.error(
                 request,
                 f"Treatment Start Date ({start_date.strftime('%d-%m-%Y')}) cannot be earlier than CT Simulation Date ({sim_date.strftime('%d-%m-%Y')}). Date of start must be on or after Date of simulation."
             )
-            return redirect('schedule_patient', patient_id=patient.id)
+            return _redirect_schedule_self()
 
-        sched.treatment_type = treatment_type
-        sched.site_of_treatment = site_val
-        sched.intent = intent_obj
-        sched.date_of_sim = sim_date
-        sched.dose_planned = dose
-        sched.no_of_fractions = fractions
-        sched.technique = tech_obj
-        sched.special_technique = spec_tech_obj
-        sched.jr_resident = jr_resident
-        sched.simulated_for = sim_for_obj
-        sched.machine = mach_obj
-        sched.shift = shift_obj
-        sched.date_of_start = start_date
-        sched.tagged_to = tagged_to_obj
-        sched.notes = notes
-        sched.status = 'Scheduled'
-        sched.save()
-        if tagged_to_obj:
-            tagged_to_obj.tagged_to = sched
-            tagged_to_obj.save(update_fields=['tagged_to'])
+        with transaction.atomic():
+            # Lock patient row to prevent concurrent double-click duplicate course creation
+            Patient.objects.select_for_update().filter(id=patient.id).first()
 
-        AuditLog.objects.create(
-            user=request.user,
-            action="SCHEDULE_APPROVED",
-            mr_no=str(patient.mr_no),
-            details=f"Approved & Scheduled treatment for {patient.pt_name} (MR: {patient.mr_no}) on {mach_obj.name} (Start: {start_date}, Intent: {intent_obj.name}, JR: {jr_resident or 'None'})",
-            ip_address=request.META.get('REMOTE_ADDR')
-        )
+            if existing_schedule is None:
+                recent_duplicate = TreatmentSchedule.objects.filter(
+                    patient=patient,
+                    treatment_type=treatment_type,
+                    machine=mach_obj,
+                    date_of_start=start_date,
+                    status='Scheduled',
+                    created_at__gte=timezone.now() - timedelta(seconds=20),
+                ).first()
+                if recent_duplicate:
+                    messages.info(
+                        request,
+                        f"Schedule already recorded for {patient.pt_name} (MR: {patient.mr_no}) on {mach_obj.name} ({start_date.strftime('%d-%b-%Y')})."
+                    )
+                    return redirect('patient_detail', patient_id=patient.id)
 
-        messages.success(
-            request,
-            f"Treatment schedule approved and scheduled successfully for {patient.pt_name} (MR: {patient.mr_no}) on {mach_obj.name}!"
-        )
+            # If user confirmed old booking was Completed -> mark old booking Completed before saving new booking
+            if rebook_mode == 'completed' and rebook_prior_course and not rebook_prior_course.actual_treatment_status:
+                comp_obj = TreatmentCompletionStatus.objects.filter(is_completed=True).first()
+                if not comp_obj:
+                    comp_obj, _ = TreatmentCompletionStatus.objects.get_or_create(
+                        name='Completed', defaults={'is_completed': True, 'display_order': 1}
+                    )
+                rebook_prior_course.actual_treatment_status = comp_obj
+                rebook_prior_course.status = 'Completed'
+                rebook_prior_course.actual_start_date = rebook_prior_course.actual_start_date or rebook_prior_course.date_of_start
+                rebook_prior_course.save()
+                AuditLog.objects.create(
+                    user=request.user,
+                    action="OLD_BOOKING_MARKED_COMPLETED",
+                    mr_no=str(patient.mr_no),
+                    details=(
+                        f"Marked old booking Course #{rebook_prior_course.id} as Completed "
+                        f"before creating a new booking for {patient.pt_name} (MR: {patient.mr_no})."
+                    ),
+                    ip_address=request.META.get('REMOTE_ADDR'),
+                )
+
+            rebook_old_start = existing_schedule.date_of_start if existing_schedule else None
+            rebook_old_machine = existing_schedule.machine if existing_schedule else None
+
+            sched.treatment_type = treatment_type
+            sched.site_of_treatment = site_val
+            sched.intent = intent_obj
+            sched.date_of_sim = sim_date
+            sched.dose_planned = dose
+            sched.no_of_fractions = fractions
+            sched.technique = tech_obj
+            sched.special_technique = spec_tech_obj
+            sched.jr_resident = jr_resident
+            sched.simulated_for = sim_for_obj
+            sched.machine = mach_obj
+            sched.shift = shift_obj
+            sched.date_of_start = start_date
+            sched.tagged_to = tagged_to_obj
+            sched.notes = notes
+            sched.status = 'Scheduled'
+
+            if rebook_mode in ('cancelled', 'deferred') and existing_schedule:
+                outcome_label = 'Cancelled' if rebook_mode == 'cancelled' else 'Deferred'
+                old_dt_disp = rebook_old_start.strftime('%d-%b-%Y') if rebook_old_start else 'Unscheduled'
+                old_mach_disp = rebook_old_machine.name if rebook_old_machine else 'Unassigned'
+                new_dt_disp = start_date.strftime('%d-%b-%Y')
+                stamp_disp = timezone.localtime().strftime('%d-%b-%Y %H:%M')
+                actor_disp = format_user_display_name(request.user)
+                hist_line = (
+                    f"Old booking was {outcome_label} (Old Date: {old_dt_disp}, Machine: {old_mach_disp}) "
+                    f"— New booking on: {new_dt_disp} ({mach_obj.name}) [{stamp_disp} by {actor_disp}]"
+                )
+                sched.previous_scheduled_date = rebook_old_start
+                sched.reschedule_outcome = outcome_label
+                sched.rescheduled_at = timezone.now()
+                sched.rescheduled_by = request.user
+                sched.reschedule_history_notes = (
+                    f"{sched.reschedule_history_notes}\n{hist_line}".strip()
+                    if sched.reschedule_history_notes
+                    else hist_line
+                )
+
+            sched.save()
+            if tagged_to_obj:
+                tagged_to_obj.tagged_to = sched
+                tagged_to_obj.save(update_fields=['tagged_to'])
+
+        if rebook_mode in ('cancelled', 'deferred') and existing_schedule:
+            outcome_label = 'Cancelled' if rebook_mode == 'cancelled' else 'Deferred'
+            old_dt_disp = rebook_old_start.strftime('%d-%b-%Y') if rebook_old_start else 'Unscheduled'
+            old_mach_disp = rebook_old_machine.name if rebook_old_machine else 'Unassigned'
+            AuditLog.objects.create(
+                user=request.user,
+                action=f"BOOKING_{outcome_label.upper()}_REBOOKED",
+                mr_no=str(patient.mr_no),
+                details=(
+                    f"Old booking Course #{sched.id} was {outcome_label} (Previous Start: {old_dt_disp}, Machine: {old_mach_disp}) "
+                    f"— New booking on: {start_date.strftime('%d-%b-%Y')} ({mach_obj.name}) for {patient.pt_name} (MR: {patient.mr_no})"
+                ),
+                ip_address=request.META.get('REMOTE_ADDR'),
+            )
+            messages.success(
+                request,
+                f"Old booking was marked {outcome_label}; updated schedule to new booking on {start_date.strftime('%d-%b-%Y')} ({mach_obj.name}) for {patient.pt_name}."
+            )
+        else:
+            AuditLog.objects.create(
+                user=request.user,
+                action="SCHEDULE_APPROVED",
+                mr_no=str(patient.mr_no),
+                details=f"Approved & Scheduled treatment for {patient.pt_name} (MR: {patient.mr_no}) on {mach_obj.name} (Start: {start_date}, Intent: {intent_obj.name}, JR: {jr_resident or 'None'})",
+                ip_address=request.META.get('REMOTE_ADDR')
+            )
+            messages.success(
+                request,
+                f"Treatment schedule approved and scheduled successfully for {patient.pt_name} (MR: {patient.mr_no}) on {mach_obj.name}!"
+            )
         return redirect('patient_detail', patient_id=patient.id)
 
     default_technique = techniques.filter(name__iexact='IMRT').first() or techniques.first()
@@ -467,6 +614,11 @@ def schedule_patient_view(request, patient_id):
         'latest_prev': latest_prev,
         'prev_course_needs_completion': prev_course_needs_completion,
         'completion_statuses': TreatmentCompletionStatus.objects.filter(is_active=True).order_by('display_order', 'name'),
+        'already_scheduled_prompt': already_scheduled_prompt,
+        'prior_scheduled_course': prior_scheduled_course,
+        'rebook_mode': rebook_mode,
+        'rebook_prior_course': rebook_prior_course,
+        'rebook_prior_id': rebook_prior_id,
     }
     return render(request, 'scheduler/schedule_patient.html', context)
 
@@ -826,19 +978,30 @@ def schedule_delete_view(request, schedule_id):
         return redirect('patient_detail', patient_id=patient.id)
 
     if request.method == 'POST':
+        delete_comment = request.POST.get('delete_comment', '').strip()
+        if not delete_comment:
+            messages.error(request, "A comment / reason note is required before deleting a patient schedule.")
+            return render(request, 'scheduler/schedule_confirm_delete.html', {
+                'schedule': schedule,
+                'patient': patient,
+                'next': request.POST.get('next') or request.GET.get('next', ''),
+                'delete_comment': delete_comment,
+            })
+
+        sched_id_num = schedule.id
         schedule.delete()
 
         AuditLog.objects.create(
             user=request.user,
             action="SCHEDULE_REMOVE",
             mr_no=str(mr_no),
-            details=f"Removed treatment schedule for {pt_name} (MR: {mr_no}) on {machine_name}, start date: {start_date_str}.",
+            details=f"Removed treatment schedule Course #{sched_id_num} for {pt_name} (MR: {mr_no}) on {machine_name}, start date: {start_date_str}. Comments: {delete_comment}",
             ip_address=request.META.get('REMOTE_ADDR')
         )
 
         messages.success(
             request,
-            f"Treatment schedule for {pt_name} (MR: {mr_no}) on {machine_name} was removed. Patient is now non-scheduled."
+            f"Treatment schedule for {pt_name} (MR: {mr_no}) on {machine_name} was removed (Comments: {delete_comment})."
         )
 
         next_url = request.POST.get('next') or request.GET.get('next')
@@ -849,7 +1012,8 @@ def schedule_delete_view(request, schedule_id):
     return render(request, 'scheduler/schedule_confirm_delete.html', {
         'schedule': schedule,
         'patient': patient,
-        'next': request.GET.get('next', '')
+        'next': request.GET.get('next', ''),
+        'delete_comment': '',
     })
 
 

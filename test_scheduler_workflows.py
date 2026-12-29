@@ -452,17 +452,25 @@ def run_tests():
     assert resp.status_code == 302, f"SubAdmin should be redirected, got {resp.status_code}"
     assert TreatmentSchedule.objects.filter(id=test_sched.id).exists(), "Schedule must NOT be deleted by SubAdmin"
 
-    # Admin attempt to GET remove confirmation -> allowed
+    # Admin attempt to GET remove confirmation -> allowed (must show required comment box)
     c.force_login(admin_user)
     resp = c.get(f'/scheduler/schedule/{test_sched.id}/delete/')
     assert resp.status_code == 200, f"Admin should see confirmation page, got {resp.status_code}"
     assert b'Confirm Removal from Schedule List' in resp.content
+    assert b'name="delete_comment"' in resp.content
 
-    # Admin attempt to POST remove -> schedule deleted, patient now non-scheduled
-    resp = c.post(f'/scheduler/schedule/{test_sched.id}/delete/')
+    # Admin POST without comment -> blocked, schedule preserved
+    resp_empty = c.post(f'/scheduler/schedule/{test_sched.id}/delete/', {'delete_comment': '   '})
+    assert resp_empty.status_code == 200
+    assert TreatmentSchedule.objects.filter(id=test_sched.id).exists(), "Schedule must NOT be deleted without comment"
+
+    # Admin attempt to POST remove with comment -> schedule deleted, comment logged, patient now non-scheduled
+    resp = c.post(f'/scheduler/schedule/{test_sched.id}/delete/', {'delete_comment': 'Duplicate schedule cleanup'})
     assert resp.status_code == 302, f"Admin post delete should redirect, got {resp.status_code}"
     assert not TreatmentSchedule.objects.filter(id=test_sched.id).exists(), "Schedule must be deleted by Admin"
     assert sched_pt.schedules.count() == 0, "Patient should now have 0 schedules"
+    del_log14 = AuditLog.objects.filter(mr_no=str(sched_mr), action='SCHEDULE_REMOVE').order_by('-id').first()
+    assert del_log14 and 'Duplicate schedule cleanup' in del_log14.details
 
     # Verify sched_pt now appears in non-scheduled list on dashboard
     resp = c.get(f'/dashboard/?q={sched_mr}')
@@ -7859,6 +7867,110 @@ def run_tests():
         AuthUser77.objects.filter(username__in=['test_cons_q_a', 'test_cons_q_b', 'test_res_q_77']).delete()
         Consultant.objects.filter(name__in=['Dr. Queue Cons A', 'Dr. Queue Cons B']).delete()
     print("✓ Test 77 Passed: Consultant 2-month queue, Contour/Plan Status & Notes popups, RTT start Hide, and Admin Consultant Groups.")
+
+    # =========================================================================
+    # TEST 78: DUPLICATE SCHEDULE PREVENTION & COMPLETED/CANCELLED/DEFERRED REBOOKING
+    # =========================================================================
+    print("\nRunning Test 78: Duplicate Schedule Guard & Rebooking (Completed / Cancelled / Deferred)...")
+    from django.contrib.auth.models import User as AuthUser78
+    Patient.objects.filter(mr_no=9978001).delete()
+    cons78 = Consultant.objects.filter(is_active=True).first()
+    res_u78 = AuthUser78.objects.filter(is_active=True, profile__role__role_id=4).first()
+    cons_u78 = AuthUser78.objects.filter(is_active=True, profile__role__role_id=3).first()
+    m78 = Machine.objects.filter(is_active=True, treatment_mode='Teletherapy').first()
+    s78 = Shift.objects.filter(is_active=True).first()
+    i78 = TreatmentIntent.objects.filter(is_active=True).first()
+    t78 = Technique.objects.filter(is_active=True).first()
+    st78 = SpecialTechnique.objects.filter(is_active=True).first()
+
+    pt78 = Patient.objects.create(
+        mr_no=9978001, pt_name="Dup Guard Pt 78", rt_no="RT78-1",
+        age=66, sex="M", diagnosis="Ca BOT 78", primary_consultant=cons78, phone_no="9743866379"
+    )
+    today78 = timezone.localdate()
+    d1_78 = today78 + timedelta(days=5)
+    d2_78 = today78 + timedelta(days=10)
+    d3_78 = today78 + timedelta(days=15)
+    d4_78 = today78 + timedelta(days=25)
+    try:
+        c78 = Client()
+        c78.force_login(cons_u78 or res_u78)
+
+        payload78 = {
+            'form_action': 'approve_schedule',
+            'age': '66',
+            'diagnosis': 'Ca BOT 78',
+            'site_of_treatment': 'Head and neck',
+            'phone_no': '9743866379',
+            'treatment_type': 'Teletherapy',
+            'date_of_sim': today78.isoformat(),
+            'intent': i78.id,
+            'technique': t78.id,
+            'special_technique': st78.id,
+            'dose_planned': '70.00',
+            'no_of_fractions': '35',
+            'machine': m78.id,
+            'shift': s78.id,
+            'date_of_start': d1_78.isoformat(),
+        }
+        # First schedule + immediate double POST -> must create ONLY 1 course
+        r_first = c78.post(f'/scheduler/patient/{pt78.id}/', payload78)
+        assert r_first.status_code == 302
+        r_double = c78.post(f'/scheduler/patient/{pt78.id}/', payload78)
+        assert r_double.status_code == 302
+        assert pt78.schedules.count() == 1, f"Double POST created duplicate rows: {pt78.schedules.count()}"
+        orig_sc78 = pt78.schedules.first()
+
+        # Visiting schedule page again displays duplicate warning summary & "Do you want to book again?"
+        r_warn = c78.get(f'/scheduler/patient/{pt78.id}/')
+        assert r_warn.status_code == 200
+        warn_html = r_warn.content.decode('utf-8')
+        assert "This patient is already scheduled in the system" in warn_html
+        assert "Do you want to book again?" in warn_html
+        assert str(pt78.mr_no) in warn_html
+        assert m78.name in warn_html
+
+        # Cancelled -> updates old course date to new date & logs + shows on patient detail
+        payload_cancel = dict(payload78, rebook_mode='cancelled', prior_id=str(orig_sc78.id), date_of_start=d2_78.isoformat())
+        r_cancel = c78.post(f'/scheduler/patient/{pt78.id}/?rebook_mode=cancelled&prior_id={orig_sc78.id}', payload_cancel)
+        assert r_cancel.status_code == 302
+        assert pt78.schedules.count() == 1
+        orig_sc78.refresh_from_db()
+        assert orig_sc78.date_of_start == d2_78
+        assert orig_sc78.previous_scheduled_date == d1_78
+        assert orig_sc78.reschedule_outcome == 'Cancelled'
+        assert "Old booking was Cancelled" in orig_sc78.reschedule_history_notes
+        assert AuditLog.objects.filter(mr_no=str(pt78.mr_no), action='BOOKING_CANCELLED_REBOOKED').exists()
+
+        # Deferred -> updates old course date to new date & logs + shows on patient detail
+        payload_defer = dict(payload78, rebook_mode='deferred', prior_id=str(orig_sc78.id), date_of_start=d3_78.isoformat())
+        r_defer = c78.post(f'/scheduler/patient/{pt78.id}/?rebook_mode=deferred&prior_id={orig_sc78.id}', payload_defer)
+        assert r_defer.status_code == 302
+        assert pt78.schedules.count() == 1
+        orig_sc78.refresh_from_db()
+        assert orig_sc78.date_of_start == d3_78
+        assert orig_sc78.previous_scheduled_date == d2_78
+        assert orig_sc78.reschedule_outcome == 'Deferred'
+        assert AuditLog.objects.filter(mr_no=str(pt78.mr_no), action='BOOKING_DEFERRED_REBOOKED').exists()
+
+        pd_html78 = c78.get(f'/patients/{pt78.id}/').content.decode('utf-8')
+        assert "Old booking was" in pd_html78
+        assert "Deferred" in pd_html78
+        assert "New booking on:" in pd_html78
+
+        # Completed -> marks old course Completed & creates a new booking
+        payload_comp = dict(payload78, rebook_mode='completed', prior_id=str(orig_sc78.id), date_of_start=d4_78.isoformat())
+        r_comp = c78.post(f'/scheduler/patient/{pt78.id}/?rebook_mode=completed&prior_id={orig_sc78.id}', payload_comp)
+        assert r_comp.status_code == 302
+        assert pt78.schedules.count() == 2
+        orig_sc78.refresh_from_db()
+        assert orig_sc78.status == 'Completed'
+        assert orig_sc78.actual_treatment_status is not None
+        assert AuditLog.objects.filter(mr_no=str(pt78.mr_no), action='OLD_BOOKING_MARKED_COMPLETED').exists()
+    finally:
+        Patient.objects.filter(mr_no=9978001).delete()
+        AuditLog.objects.filter(mr_no='9978001').delete()
+    print("✓ Test 78 Passed: Duplicate schedule prevention, compact summary prompt, and Completed/Cancelled/Deferred rebooking.")
 
     print("\n==================================================")
     print("ALL RADIOTHERAPY SCHEDULER TESTS PASSED (100% GREEN)!")
