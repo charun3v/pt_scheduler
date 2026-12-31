@@ -13,7 +13,7 @@ from apps.core.permissions import get_four_months_ago, is_admin_only, is_admin_o
 from apps.scheduler.models import Machine, Shift, TreatmentSchedule
 
 
-ROWS_PER_PRINT_PAGE = 48
+ROWS_PER_PRINT_PAGE = 59
 
 
 def _default_schedule_window():
@@ -459,7 +459,7 @@ def backup_hardcopy_pdf_view(request):
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import cm
     from reportlab.pdfbase.pdfmetrics import stringWidth
-    from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Table, TableStyle
+    from reportlab.platypus import BaseDocTemplate, Frame, PageBreak, PageTemplate, Paragraph, Table, TableStyle
     from apps.reports.views import ensure_calibri_registered
 
     def _clip_cell_text(value, font_name, font_size, max_width_pt):
@@ -490,14 +490,20 @@ def backup_hardcopy_pdf_view(request):
             limit_map[int(m_id_s.strip())] = int(cnt_s.strip())
 
     buf = io.BytesIO()
-    doc = SimpleDocTemplate(
-        buf,
-        pagesize=A4,
-        leftMargin=2.5 * cm,
-        rightMargin=0.5 * cm,
-        topMargin=0.5 * cm,
-        bottomMargin=0.5 * cm,
+    page_w, page_h = A4
+    frame = Frame(
+        2.5 * cm,
+        0.5 * cm,
+        page_w - 3.0 * cm,
+        page_h - 1.0 * cm,
+        leftPadding=0,
+        rightPadding=0,
+        topPadding=0,
+        bottomPadding=0,
+        id='backup_frame',
     )
+    doc = BaseDocTemplate(buf, pagesize=A4)
+    doc.addPageTemplates([PageTemplate(id='backup_a4', frames=[frame])])
 
     banner_style = ParagraphStyle(
         'BackupBanner',
@@ -580,7 +586,7 @@ def backup_hardcopy_pdf_view(request):
             ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
             ('BACKGROUND', (0, 0), (7, 0), colors.white),
             ('BACKGROUND', (0, 1), (7, 1), colors.HexColor('#C0C0C0')),
-            ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor('#808080')),
+            ('GRID', (0, 0), (-1, -1), 0.5, colors.black),
             ('TOPPADDING', (0, 0), (7, 0), 3),
             ('BOTTOMPADDING', (0, 0), (7, 0), 4),
             ('TOPPADDING', (0, 1), (-1, -1), 1.5),
