@@ -513,6 +513,17 @@ class TreatmentSchedule(models.Model):
                 return False
         return True
 
+    @property
+    def can_undo_emergency_approval(self):
+        """
+        Returns True if this approved Emergency/Vacant slot was approved within the last 24 hours,
+        allowing Admin/SubAdmin to undo the approval back to Pending Requests.
+        """
+        if not self.is_emergency_slot or not self.emergency_approved_at:
+            return False
+        from datetime import timedelta
+        return (timezone.now() - self.emergency_approved_at) <= timedelta(hours=24)
+
     def is_editable_by(self, user):
         """
         Returns True if the given user is allowed to edit this schedule.

@@ -14,7 +14,7 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 
 from apps.scheduler.models import Machine, TreatmentSchedule, Shift, Holiday
-from apps.scheduler.emergency_utils import process_emergency_slot_approval
+from apps.scheduler.emergency_utils import process_emergency_slot_approval, undo_emergency_slot_approval
 from apps.patients.models import Patient
 from apps.core.models import Consultant, AuditLog, Designation, PrintTemplateConfig, format_user_display_name
 from apps.core.permissions import (
@@ -782,6 +782,15 @@ def emergency_slot_save_row_api(request):
     if sched.is_frozen and not is_admin_only(request.user):
         return JsonResponse({'success': False, 'error': 'Frozen course (> 1 month past completion) can only be edited by Admin.'}, status=403)
 
+    if sched.is_emergency_slot:
+        return JsonResponse(
+            {
+                'success': False,
+                'error': 'Approved Emergency / Vacant slots cannot be edited. Use Undo within 24 hours if changes are needed.'
+            },
+            status=403
+        )
+
     date_str = request.POST.get('intended_start_date', '').strip()
     machine_id_str = request.POST.get('machine_id', '').strip()
     shift_id_str = request.POST.get('shift_id', '').strip()
@@ -790,19 +799,7 @@ def emergency_slot_save_row_api(request):
     if err:
         return JsonResponse({'success': False, 'error': err}, status=400)
 
-    if sched.is_emergency_slot:
-        sched.intended_start_date = parsed_date
-        sched.machine = mach_obj
-        sched.shift = shift_obj
-        sched.date_of_start = None  # Keep isolated from regular daily quota
-        sched.save()
-        action_name = "EMERGENCY_SLOT_UPDATE"
-        detail_msg = (
-            f"Excel-grid update on approved Emergency/Vacant slot for {sched.patient.pt_name} "
-            f"(MR: {sched.patient.mr_no}): Machine={sched.machine.name if sched.machine else 'Unassigned'}, "
-            f"Intended Start={sched.intended_start_date or 'TBD'}, Shift={sched.shift.name if sched.shift else 'Unassigned'}."
-        )
-    elif sched.emergency_request_status == 'Pending':
+    if sched.emergency_request_status == 'Pending':
         sched.emergency_requested_date = parsed_date
         sched.emergency_requested_machine = mach_obj
         sched.emergency_requested_shift = shift_obj
@@ -814,7 +811,7 @@ def emergency_slot_save_row_api(request):
             f"Intended Start={parsed_date or 'TBD'}, Shift={shift_obj.name if shift_obj else 'Unassigned'}."
         )
     else:
-        return JsonResponse({'success': False, 'error': 'Course is neither a pending request nor an approved emergency slot.'}, status=400)
+        return JsonResponse({'success': False, 'error': 'Course is not a pending emergency request.'}, status=400)
 
     AuditLog.objects.create(
         user=request.user,
@@ -949,6 +946,37 @@ def reject_emergency_slot_view(request, schedule_id):
         request,
         f"Emergency / Vacant slot request for {sched.patient.pt_name} (MR: {sched.patient.mr_no}) was not approved — patient retained in the main list."
     )
+    next_url = request.POST.get('next', '').strip()
+    return redirect(next_url or 'emergency_slots_report')
+
+
+@login_required
+def undo_emergency_slot_view(request, schedule_id):
+    """
+    Undoes an approved Emergency / Vacant slot within 24 hours of approval (Admin & SubAdmin only)
+    and moves the patient back to the Pending Emergency / Vacant Slot Requests queue.
+    """
+    if not is_admin_or_subadmin(request.user):
+        messages.error(request, "Access restricted. Only Admin and SubAdmin can undo Emergency / Vacant slot approvals.")
+        return redirect('emergency_slots_report')
+
+    sched = get_object_or_404(TreatmentSchedule.objects.select_related('patient', 'machine', 'shift'), id=schedule_id)
+    if request.method != 'POST':
+        return redirect('emergency_slots_report')
+
+    if sched.is_frozen and not is_admin_only(request.user):
+        messages.error(request, f"Course #{sched.id} is frozen (> 1 month past completion) and can only be modified by Admin.")
+        return redirect('emergency_slots_report')
+
+    ok, err_msg = undo_emergency_slot_approval(sched, request.user, request.META.get('REMOTE_ADDR'))
+    if not ok:
+        messages.error(request, err_msg or "Unable to undo emergency slot approval.")
+    else:
+        messages.success(
+            request,
+            f"Undid emergency approval for {sched.patient.pt_name} (MR: {sched.patient.mr_no}) — returned to Pending Requests above."
+        )
+
     next_url = request.POST.get('next', '').strip()
     return redirect(next_url or 'emergency_slots_report')
 

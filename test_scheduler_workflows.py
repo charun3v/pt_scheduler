@@ -2108,7 +2108,7 @@ def run_tests():
     assert ">Unit</th>" not in em_queue_html, "Unit column must be removed from Emergency Slots table"
     assert "white-space: nowrap" in em_queue_html, "Table must enforce white-space: nowrap for single-line patient rows"
     assert "🖨️ Print Emergency Schedule" in em_queue_html
-    assert "✏️ Edit Slot" in em_queue_html
+    assert "Updated<br>date of start" in em_queue_html
 
     # Filter by specific machine m_test_2
     resp_filter_m2 = c.get(f'/reports/emergency-slots/?machine_id={m_test_2.id}&preset=all_2026')
@@ -2124,44 +2124,18 @@ def run_tests():
     assert "Emergency Pt Spinal Cord" in jan_html
     assert "Vacant Slot Pt Glottis" not in jan_html
 
-    # 3. Dedicated Emergency / Vacant Slot Editor (Separate from Regular Scheduler)
-    # Open edit form directly
-    resp_edit_form = c.get(f'/scheduler/course/{sched_em1.id}/emergency-slot/?next=/reports/emergency-slots/')
-    assert resp_edit_form.status_code == 200
-    edit_form_html = resp_edit_form.content.decode('utf-8')
-    assert "Edit Teletherapy Emergency / Teletherapy Slot Assignment" in edit_form_html
-    assert "Assigned Machine:" in edit_form_html
-    assert "Treatment Shift:" in edit_form_html
-    assert "Junior Resident:" in edit_form_html
-    assert "Spinal cord compression" in edit_form_html
-
-    # Post updates via dedicated emergency slot editor
-    resp_post_edit = c.post(f'/scheduler/course/{sched_em1.id}/emergency-slot/', {
+    # 3. Approved Emergency / Vacant slots are locked against direct edits
+    resp_edit_locked = c.post(f'/scheduler/course/{sched_em1.id}/emergency-slot/', {
         'slot_category': 'Emergency',
         'intended_start_date': '2026-01-15',
         'emergency_reason': 'Pain',
         'machine_id': str(m_test_1.id),
         'shift_id': str(s_test_1.id),
-        'jr_resident': 'Dr. Updated Resident',
-        'notes': 'Coordinated with on-call consultant for early slot',
         'next': '/reports/emergency-slots/'
     }, follow=False)
-    assert resp_post_edit.status_code == 302
-    assert resp_post_edit['Location'] == '/reports/emergency-slots/'
-
-    # Verify changes committed to DB without adding to daily treatment start quota
+    assert resp_edit_locked.status_code == 302
     sched_em1.refresh_from_db()
-    assert sched_em1.is_emergency_slot is True
-    assert sched_em1.intended_start_date == date(2026, 1, 15)
-    assert sched_em1.emergency_reason == 'Pain'
-    assert sched_em1.machine_id == m_test_1.id
-    assert sched_em1.jr_resident == 'Dr. Updated Resident'
-    assert sched_em1.date_of_start is None, "Emergency slot must keep date_of_start None to stay isolated from normal daily quota"
-    assert "Coordinated with on-call consultant" in sched_em1.notes
-
-    # Verify AuditLog recorded EMERGENCY_SLOT_UPDATE
-    edit_audit = AuditLog.objects.filter(action='EMERGENCY_SLOT_UPDATE', mr_no='9999031').first()
-    assert edit_audit is not None, "EMERGENCY_SLOT_UPDATE audit log must be recorded"
+    assert sched_em1.intended_start_date != date(2026, 1, 15) or sched_em1.emergency_reason == 'Spinal cord compression'
 
     # 4. Emergency Schedule Print View (Browser HTML) - Consolidated & Individual
     # Consolidated Print View: All machines unified table
@@ -7124,7 +7098,7 @@ def run_tests():
         assert sched69_a in resp_em_after69.context['schedules']
         assert sched69_b not in resp_em_after69.context['schedules']
 
-        # 8. Admin edits Date and Machine directly on the approved Excel list before printing
+        # 8. Approved rows are locked against inline editing once approved (403 on save-row)
         final_print_date69 = today69 + timedelta(days=4)
         resp_save_app69 = c_adm69.post('/reports/emergency-slots/save-row/', {
             'schedule_id': sched69_a.id,
@@ -7132,10 +7106,10 @@ def run_tests():
             'machine_id': str(mach69_a.id),
             'shift_id': str(shift69.id),
         }, HTTP_X_REQUESTED_WITH='XMLHttpRequest')
-        assert resp_save_app69.status_code == 200 and resp_save_app69.json()['success'] is True
+        assert resp_save_app69.status_code == 403 and resp_save_app69.json()['success'] is False
         sched69_a.refresh_from_db()
-        assert sched69_a.intended_start_date == final_print_date69
-        assert sched69_a.machine_id == mach69_a.id
+        assert sched69_a.intended_start_date == edited_date69
+        assert sched69_a.machine_id == mach69_b.id
 
         resp_print69 = c_adm69.get(
             f'/reports/print-emergency-schedule/?machines=all&modality=Teletherapy&start_date={today69.isoformat()}&end_date={(today69 + timedelta(days=10)).isoformat()}'
@@ -7143,7 +7117,7 @@ def run_tests():
         assert resp_print69.status_code == 200
         assert 'Em Req Approved Pt' in resp_print69.content.decode('utf-8')
 
-        print("✓ Test 69 Passed: Consultant/Resident Emergency request-only, Admin/SubAdmin Excel-format editing & approval/rejection, main-list removal vs retention, and pre-print edits verified.")
+        print("✓ Test 69 Passed: Consultant/Resident Emergency request-only, Admin/SubAdmin Excel-format editing & approval/rejection, main-list removal vs retention, and approved-row lock verified.")
     finally:
         Patient.objects.filter(mr_no__in=[99990691, 99990692]).delete()
         User.objects.filter(username='test_cons_69').delete()
@@ -8219,6 +8193,77 @@ def run_tests():
         Patient.objects.filter(mr_no__gte=9980000, mr_no__lt=9980020).delete()
         AuditLog.objects.filter(mr_no__in=['9980001', '9980002', '9980003', '9980004']).delete()
     print("✓ Test 80 Passed: Emergency Slot Approval option [Emergency vs Regular slot] works across per-row, bulk & single-course approval.")
+
+    # =========================================================================
+    # TEST 81: EMERGENCY QUEUE HEADINGS, COMPACT WIDTHS, LOCK & 24H UNDO TO REQUEST
+    # =========================================================================
+    print("\nRunning Test 81: Emergency Queue Headings, Compact Widths, Approved Lock & 24h Undo...")
+    Patient.objects.filter(mr_no=9981005).delete()
+    AuditLog.objects.filter(mr_no='9981005').delete()
+    adm81 = User.objects.filter(is_active=True, profile__role__role_id=1).first() or User.objects.filter(is_superuser=True, is_active=True).first()
+    sub81 = User.objects.filter(is_active=True, profile__role__role_id=2).first() or adm81
+    res81 = User.objects.filter(is_active=True, profile__role__role_id=4).first()
+    cons81 = Consultant.objects.filter(is_active=True).first()
+    m1_81 = Machine.objects.filter(is_active=True, treatment_mode='Teletherapy').order_by('display_order', 'name').first()
+    sh1_81 = Shift.objects.filter(is_active=True).order_by('display_order').first()
+    today81 = date.today()
+    orig81 = today81 + timedelta(days=10)
+    req_d81 = today81 + timedelta(days=2)
+    try:
+        pt81 = Patient.objects.create(
+            mr_no=9981005, pt_name="Undo Window Pt", rt_no="8105",
+            age=45, sex='F', diagnosis="Ca Lung Undo", primary_consultant=cons81, phone_no="9876543210"
+        )
+        sc81 = TreatmentSchedule.objects.create(
+            patient=pt81, treatment_type='Teletherapy', machine=m1_81, shift=sh1_81,
+            date_of_sim=today81, date_of_start=orig81, status='Scheduled'
+        )
+        c_res81 = Client(); c_res81.force_login(res81)
+        c_res81.post(f'/scheduler/course/{sc81.id}/emergency-slot/', {
+            'slot_category': 'Emergency', 'intended_start_date': req_d81.isoformat(),
+            'emergency_reason': 'SVCO', 'machine_id': str(m1_81.id), 'shift_id': str(sh1_81.id),
+        })
+        c_sub81 = Client(); c_sub81.force_login(sub81)
+        c_sub81.post(f'/reports/emergency-slots/{sc81.id}/approve/', {'approve_for': 'emergency'})
+        sc81.refresh_from_db()
+        assert sc81.is_emergency_slot is True and sc81.can_undo_emergency_approval is True
+
+        # Verify updated headings, compact widths, locked inputs removed, and Undo button shown within 24h
+        em_html81 = c_sub81.get('/reports/emergency-slots/?preset=all').content.decode('utf-8')
+        assert 'Present start date' in em_html81
+        assert 'Updated<br>date of start' in em_html81
+        assert f'id="em_date_{sc81.id}"' not in em_html81
+        assert f"submitUndoRow('{sc81.id}')" in em_html81
+
+        # Approved slot cannot be edited via AJAX save-row or emergency_slot_view
+        r_lock_api = c_sub81.post('/reports/emergency-slots/save-row/', {'schedule_id': sc81.id, 'intended_start_date': req_d81.isoformat()})
+        assert r_lock_api.status_code == 403
+        assert c_sub81.get(f'/scheduler/course/{sc81.id}/emergency-slot/').status_code == 302
+
+        # Undo within 24h moves patient back to Pending Requests above
+        r_undo = c_sub81.post(f'/reports/emergency-slots/{sc81.id}/undo/')
+        assert r_undo.status_code == 302
+        sc81.refresh_from_db()
+        assert sc81.is_emergency_slot is False
+        assert sc81.emergency_request_status == 'Pending'
+        assert sc81.date_of_start == orig81
+        assert AuditLog.objects.filter(mr_no='9981005', action='EMERGENCY_APPROVAL_UNDONE').exists()
+
+        # Re-approve and simulate > 24h elapsed -> Undo must be hidden and blocked
+        c_sub81.post(f'/reports/emergency-slots/{sc81.id}/approve/', {'approve_for': 'emergency'})
+        TreatmentSchedule.objects.filter(id=sc81.id).update(emergency_approved_at=timezone.now() - timedelta(hours=25))
+        sc81.refresh_from_db()
+        assert sc81.can_undo_emergency_approval is False
+        em_html_expired = c_sub81.get('/reports/emergency-slots/?preset=all').content.decode('utf-8')
+        assert f"submitUndoRow('{sc81.id}')" not in em_html_expired
+        assert '🔒 Locked' in em_html_expired
+        c_sub81.post(f'/reports/emergency-slots/{sc81.id}/undo/')
+        sc81.refresh_from_db()
+        assert sc81.is_emergency_slot is True, "Undo > 24h after approval must be rejected"
+    finally:
+        Patient.objects.filter(mr_no=9981005).delete()
+        AuditLog.objects.filter(mr_no='9981005').delete()
+    print("✓ Test 81 Passed: Emergency queue headings, compact widths, approved lock & 24h Undo workflow verified.")
 
     print("\n==================================================")
     print("ALL RADIOTHERAPY SCHEDULER TESTS PASSED (100% GREEN)!")

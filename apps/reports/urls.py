@@ -11,6 +11,7 @@ urlpatterns = [
     path('emergency-slots/', views.emergency_slots_report_view, name='emergency_slots_report'),
     path('emergency-slots/save-row/', views.emergency_slot_save_row_api, name='emergency_slot_save_row'),
     path('emergency-slots/<int:schedule_id>/approve/', views.approve_emergency_slot_view, name='approve_emergency_slot'),
+    path('emergency-slots/<int:schedule_id>/undo/', views.undo_emergency_slot_view, name='undo_emergency_slot'),
     path('emergency-slots/<int:schedule_id>/reject/', views.reject_emergency_slot_view, name='reject_emergency_slot'),
     path('emergency-slots/bulk-action/', views.bulk_emergency_slot_action_view, name='bulk_emergency_slot_action'),
     path('manual-grid/', views.manual_schedule_grid_view, name='manual_schedule_grid'),

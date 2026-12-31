@@ -624,8 +624,8 @@ def backup_hardcopy_pdf_view(request):
                     item['shift'],
                     item['mr_no'],
                     item['rt_no'],
-                    item['pt_name'],
-                    item['diagnosis'],
+                    str(item['pt_name'] or '').strip().title(),
+                    str(item['diagnosis'] or '').strip().title(),
                     item['consultant'],
                     item['jr_resident'],
                 ]

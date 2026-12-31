@@ -256,3 +256,74 @@ def process_emergency_slot_approval(
             "shift_name": final_shift.name if final_shift else "Unassigned",
         },
     )
+
+
+def undo_emergency_slot_approval(sched, actor, ip_addr):
+    """Undo an approved Emergency/Vacant slot (allowed only within 24 hours of approval)
+    and return it to the Pending Emergency / Vacant Slot Requests queue above.
+
+    Returns `(success: bool, error_message: str | None)`.
+    """
+    if not sched.is_emergency_slot:
+        return False, "Only approved Emergency / Vacant slots can be undone."
+
+    if not sched.can_undo_emergency_approval:
+        return False, "Undo is only allowed within 24 hours of Emergency / Vacant slot approval."
+
+    prev_cat = sched.slot_category or "Emergency"
+    prev_date = sched.intended_start_date
+    prev_machine = sched.machine
+    prev_shift = sched.shift
+
+    # Populate pending request fields so the row reappears cleanly in Pending Requests above
+    sched.emergency_requested_category = prev_cat if prev_cat in ("Emergency", "Vacant") else (
+        sched.emergency_requested_category or "Emergency"
+    )
+    sched.emergency_requested_date = prev_date or sched.emergency_requested_date
+    sched.emergency_requested_reason = sched.emergency_reason or sched.emergency_requested_reason or ""
+    if prev_machine is not None:
+        sched.emergency_requested_machine = prev_machine
+    if prev_shift is not None:
+        sched.emergency_requested_shift = prev_shift
+    if not sched.emergency_requested_by:
+        sched.emergency_requested_by = sched.emergency_approved_by or actor
+    if not sched.emergency_requested_at:
+        sched.emergency_requested_at = timezone.now()
+
+    sched.is_emergency_slot = False
+    sched.emergency_request_status = "Pending"
+    sched.emergency_approved_by = None
+    sched.emergency_approved_at = None
+    sched.emergency_rejection_reason = ""
+    sched.slot_category = None
+    sched.emergency_reason = None
+    sched.intended_start_date = None
+
+    if sched.original_scheduled_date:
+        sched.date_of_start = sched.original_scheduled_date
+        sched.status = "Scheduled"
+    else:
+        sched.date_of_start = None
+        sched.status = "Pending"
+
+    stamp = timezone.localtime().strftime("%d-%b-%Y %H:%M:%S")
+    actor_name = format_user_display_name(actor)
+    log_line = (
+        f"[{stamp}] {prev_cat} slot approval UNDONE by {actor_name} "
+        f"(returned to Pending Requests; restored start date: "
+        f"{sched.date_of_start.strftime('%d-%b-%Y') if sched.date_of_start else 'Pending'})."
+    )
+    sched.notes = f"{sched.notes}\n{log_line}".strip() if sched.notes else log_line
+    sched.save()
+
+    AuditLog.objects.create(
+        user=actor,
+        action="EMERGENCY_APPROVAL_UNDONE",
+        mr_no=str(sched.patient.mr_no),
+        details=(
+            f"[{stamp}] Undid {prev_cat} approval by {actor_name} for {sched.patient.pt_name} "
+            f"(MR: {sched.patient.mr_no}) within 24h window and moved back to Pending Requests queue."
+        ),
+        ip_address=ip_addr,
+    )
+    return True, None

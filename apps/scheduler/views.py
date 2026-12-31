@@ -1328,9 +1328,12 @@ def emergency_slot_view(request, schedule_id):
             messages.error(request, f"Treatment Course #{sched.id} cannot be added to an Emergency / Vacant slot because this course is completed or its scheduled start date has passed.")
             return redirect('patient_detail', patient_id=patient.id)
     else:
-        if not is_approver:
-            messages.error(request, "Access restricted. Only Admin and SubAdmin are authorized to edit or approve Emergency / Vacant slot details.")
-            return redirect('patient_detail', patient_id=patient.id)
+        messages.error(
+            request,
+            "Approved Emergency / Vacant slots are locked and cannot be edited. Use Undo within 24 hours on the Emergency Slots page to move it back to Pending Requests."
+        )
+        next_redirect = (request.GET.get('next') or request.POST.get('next') or '').strip()
+        return redirect(next_redirect or 'emergency_slots_report')
 
     all_machines = Machine.objects.filter(is_active=True, treatment_mode='Teletherapy').order_by('display_order', 'name')
     all_shifts = Shift.objects.filter(is_active=True).order_by('display_order')
