@@ -16,6 +16,7 @@ from .models import (
     TreatmentSite, TreatmentIntent, MachineMapping, TreatmentSchedule, Holiday, EmergencyReason,
     BrachyApplicator, BrachyAnesthesia, BrachytherapyAppointment, TreatmentCompletionStatus
 )
+from .emergency_utils import process_emergency_slot_approval
 import os
 import json
 import re
@@ -1380,8 +1381,23 @@ def emergency_slot_view(request, schedule_id):
         intended_date = parse_d(intended_date_raw)
         today_date = date.today()
         scheduled_date = sched.original_scheduled_date or sched.date_of_start
+        approve_for = request.POST.get('approve_for', 'emergency').strip().lower()
+        if approve_for not in ('emergency', 'regular'):
+            approve_for = 'emergency'
+        approving_regular = bool(is_approver and not sched.is_emergency_slot and approve_for == 'regular')
 
-        if intended_date:
+        if approving_regular:
+            four_months_ago = get_four_months_ago(today_date)
+            if not intended_date:
+                messages.error(request, "Please select a Date to reschedule into a Regular slot.")
+                return redirect(request.get_full_path())
+            if not is_admin_only(request.user) and intended_date < four_months_ago:
+                messages.error(
+                    request,
+                    f"Date ({intended_date.strftime('%d-%m-%Y')}) is older than 4 months ({four_months_ago.strftime('%d-%b-%Y')}). Only Administrators can set older dates."
+                )
+                return redirect(request.get_full_path())
+        elif intended_date:
             current_ref_date = sched.intended_start_date if sched.is_emergency_slot else sched.emergency_requested_date
             is_changing_date = (intended_date != current_ref_date)
             if not sched.is_emergency_slot or is_changing_date:
@@ -1456,56 +1472,40 @@ def emergency_slot_view(request, schedule_id):
                 return redirect(next_url)
             return redirect('patient_detail', patient_id=patient.id)
 
-        # Admin / SubAdmin: Approve & Shift to Emergency / Vacant slot list (or update existing Emergency slot)
-        if not sched.original_scheduled_date:
-            sched.original_scheduled_date = sched.date_of_start
-
-        if machine_id_val:
-            if resolved_machine:
-                sched.machine = resolved_machine
-        elif machine_id_val == '':
-            sched.machine = None
-
-        if shift_id_val:
-            if resolved_shift:
-                sched.shift = resolved_shift
-        elif shift_id_val == '':
-            sched.shift = None
-
-        if jr_resident_val:
-            sched.jr_resident = jr_resident_val
-
+        # Admin / SubAdmin: Approve for Emergency/Vacant list OR Regular slot reschedule (or update existing Emergency slot)
         was_already_emergency = sched.is_emergency_slot
-        sched.is_emergency_slot = True
-        sched.slot_category = slot_category
-        sched.emergency_reason = emergency_reason if slot_category == 'Emergency' else ''
-        sched.intended_start_date = intended_date
-        sched.status = slot_category  # 'Emergency' or 'Vacant'
-        sched.emergency_request_status = 'Approved'
-        sched.emergency_approved_by = request.user
-        sched.emergency_approved_at = timezone.now()
-        sched.emergency_rejection_reason = ''
-
-        # When shifted to Emergency/Vacant list, normal date_of_start is cleared
-        # so patient is removed from the normal main schedule list
-        sched.date_of_start = None
-
-        action_type = "EMERGENCY_SLOT_UPDATE" if was_already_emergency else "EMERGENCY_SLOT_ASSIGNED"
-        log_entry = f"[{stamp}] {slot_category} slot update (Reason: {emergency_reason or 'None'}, Intended Start: {intended_date or 'TBD'}, Machine: {sched.machine.name if sched.machine else 'Unassigned'}, Shift: {sched.shift.name if sched.shift else 'Unassigned'}, JR: {sched.jr_resident or 'None'})."
-        if notes:
-            log_entry += f" Notes: {notes}"
-        sched.notes = f"{sched.notes}\n{log_entry}".strip() if sched.notes else log_entry
-        sched.save()
-
-        AuditLog.objects.create(
-            user=request.user,
-            action=action_type,
-            mr_no=str(patient.mr_no),
-            details=f"[{stamp}] {actor_name} - {patient.pt_name} (MR: {patient.mr_no}) {slot_category} slot (Machine: {sched.machine.name if sched.machine else 'None'}, Intended Start: {intended_date}, Reason: {emergency_reason or 'None'}).",
-            ip_address=request.META.get('REMOTE_ADDR')
+        final_target = 'emergency' if was_already_emergency else approve_for
+        ok, app_err, meta = process_emergency_slot_approval(
+            sched=sched,
+            approver=request.user,
+            ip_addr=request.META.get('REMOTE_ADDR'),
+            approval_target=final_target,
+            slot_category=slot_category,
+            intended_date=intended_date,
+            mach_obj=resolved_machine if machine_id_val else None,
+            shift_obj=resolved_shift if shift_id_val else None,
+            jr_resident_val=jr_resident_val or None,
+            reason=emergency_reason,
+            extra_notes=notes,
+            apply_date=True,
+            apply_machine=True,
+            apply_shift=True,
+            was_already_emergency=was_already_emergency,
+            audit_action_override=None if (final_target == 'regular' or was_already_emergency) else 'EMERGENCY_SLOT_ASSIGNED',
         )
+        if not ok:
+            messages.error(request, app_err or "Could not save approval.")
+            return redirect(request.get_full_path())
 
-        msg = "Emergency / Vacant slot details updated successfully." if was_already_emergency else "Patient has been shifted to Emergency / Vacant slot list - will be removed from the normal schedule list"
+        if meta.get('approval_target') == 'regular':
+            msg = (
+                f"Approved for Regular slot: {patient.pt_name} (MR: {patient.mr_no}) rescheduled to "
+                f"{meta['new_date'].strftime('%d-%b-%Y')} on {meta['machine_name']} (Shift: {meta['shift_name']})."
+            )
+        elif was_already_emergency:
+            msg = "Emergency / Vacant slot details updated successfully."
+        else:
+            msg = "Patient has been shifted to Emergency / Vacant slot list - will be removed from the normal schedule list"
         messages.success(request, msg)
 
         if next_url:
@@ -1568,6 +1568,7 @@ def emergency_slot_view(request, schedule_id):
         'today_date': today_date,
         'scheduled_date': scheduled_date,
         'max_intended_date': max_intended_date,
+        'min_regular_date': get_four_months_ago(today_date).isoformat() if not is_admin_only(request.user) else '',
         'default_intended_date': default_intended_date,
         'next_url': next_url,
         'is_editing': sched.is_emergency_slot,

@@ -14,6 +14,7 @@ import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 
 from apps.scheduler.models import Machine, TreatmentSchedule, Shift, Holiday
+from apps.scheduler.emergency_utils import process_emergency_slot_approval
 from apps.patients.models import Patient
 from apps.core.models import Consultant, AuditLog, Designation, PrintTemplateConfig, format_user_display_name
 from apps.core.permissions import (
@@ -744,62 +745,19 @@ def _resolve_emergency_overrides(request, date_str, machine_id_str, shift_id_str
     return parsed_date, mach_obj, shift_obj, None
 
 
-def _approve_emergency_schedule(sched, approver, ip_addr, intended_date=None, mach_obj=None, shift_obj=None, apply_date=False, apply_machine=False, apply_shift=False):
-    """Approves a pending Emergency/Vacant request, removes the patient from the main list, and transfers them to the Emergency/Vacant list."""
-    if not sched.original_scheduled_date:
-        sched.original_scheduled_date = sched.date_of_start
-
-    slot_cat = sched.emergency_requested_category or sched.slot_category or 'Emergency'
-    if slot_cat not in ('Emergency', 'Vacant'):
-        slot_cat = 'Emergency'
-
-    final_date = intended_date if apply_date else (sched.emergency_requested_date or sched.intended_start_date or date.today())
-    final_machine = mach_obj if apply_machine else (sched.emergency_requested_machine if sched.emergency_requested_machine_id is not None else sched.machine)
-    final_shift = shift_obj if apply_shift else (sched.emergency_requested_shift if sched.emergency_requested_shift_id is not None else sched.shift)
-    final_reason = (sched.emergency_requested_reason or sched.emergency_reason or 'Emergency clinical indication') if slot_cat == 'Emergency' else ''
-
-    sched.slot_category = slot_cat
-    sched.emergency_reason = final_reason
-    sched.intended_start_date = final_date
-    sched.machine = final_machine
-    sched.shift = final_shift
-    if sched.emergency_requested_jr_resident:
-        sched.jr_resident = sched.emergency_requested_jr_resident
-
-    sched.is_emergency_slot = True
-    sched.status = slot_cat
-    # Clear date_of_start so the approved patient is removed from the main schedule list
-    sched.date_of_start = None
-    sched.emergency_request_status = 'Approved'
-    sched.emergency_approved_by = approver
-    sched.emergency_approved_at = timezone.now()
-    sched.emergency_rejection_reason = ''
-
-    stamp = timezone.localtime().strftime("%d-%b-%Y %H:%M:%S")
-    req_by = format_user_display_name(sched.emergency_requested_by) if sched.emergency_requested_by else 'Direct'
-    req_at_str = timezone.localtime(sched.emergency_requested_at).strftime("%d-%b-%Y %H:%M:%S") if sched.emergency_requested_at else '-'
-    approver_name = format_user_display_name(approver)
-    log_line = (
-        f"[{stamp}] {slot_cat} slot APPROVED by {approver_name} (Requested by: {req_by} on {req_at_str}, "
-        f"Intended Start: {final_date or 'TBD'}, Machine: {final_machine.name if final_machine else 'Unassigned'}, "
-        f"Shift: {final_shift.name if final_shift else 'Unassigned'})."
-    )
-    if sched.emergency_request_notes:
-        log_line += f" Request Notes: {sched.emergency_request_notes}"
-    sched.notes = f"{sched.notes}\n{log_line}".strip() if sched.notes else log_line
-    sched.save()
-
-    AuditLog.objects.create(
-        user=approver,
-        action="EMERGENCY_SLOT_APPROVED",
-        mr_no=str(sched.patient.mr_no),
-        details=(
-            f"[{stamp}] Approved {slot_cat} slot by {approver_name} (Requested by: {req_by} on {req_at_str}) "
-            f"for {sched.patient.pt_name} (MR: {sched.patient.mr_no}). "
-            f"Removed from main list and moved to Emergency/Vacant list "
-            f"(Machine: {final_machine.name if final_machine else 'Unassigned'}, Intended Start: {final_date or 'TBD'})."
-        ),
-        ip_address=ip_addr,
+def _approve_emergency_schedule(sched, approver, ip_addr, intended_date=None, mach_obj=None, shift_obj=None, apply_date=False, apply_machine=False, apply_shift=False, approval_target='emergency'):
+    """Approves a pending Emergency/Vacant request as either Emergency/Vacant slot or Regular slot reschedule."""
+    return process_emergency_slot_approval(
+        sched=sched,
+        approver=approver,
+        ip_addr=ip_addr,
+        approval_target=approval_target,
+        intended_date=intended_date,
+        mach_obj=mach_obj,
+        shift_obj=shift_obj,
+        apply_date=apply_date,
+        apply_machine=apply_machine,
+        apply_shift=apply_shift,
     )
 
 
@@ -911,6 +869,10 @@ def approve_emergency_slot_view(request, schedule_id):
     has_date = 'intended_start_date' in request.POST
     has_mach = 'machine_id' in request.POST
     has_shift = 'shift_id' in request.POST
+    approve_for = request.POST.get('approve_for', 'emergency').strip().lower()
+    if approve_for not in ('emergency', 'regular'):
+        approve_for = 'emergency'
+
     date_str = request.POST.get('intended_start_date', '').strip()
     machine_id_str = request.POST.get('machine_id', '').strip()
     shift_id_str = request.POST.get('shift_id', '').strip()
@@ -925,15 +887,27 @@ def approve_emergency_slot_view(request, schedule_id):
         messages.error(request, err)
         return redirect('emergency_slots_report')
 
-    _approve_emergency_schedule(
+    ok, app_err, meta = _approve_emergency_schedule(
         sched, request.user, request.META.get('REMOTE_ADDR'),
         intended_date=parsed_date, mach_obj=mach_obj, shift_obj=shift_obj,
         apply_date=has_date, apply_machine=has_mach, apply_shift=has_shift,
+        approval_target=approve_for,
     )
-    messages.success(
-        request,
-        f"Approved {sched.slot_category} slot for {sched.patient.pt_name} (MR: {sched.patient.mr_no}) — removed from main list and moved to Emergency / Vacant list."
-    )
+    if not ok:
+        messages.error(request, app_err or "Could not approve request.")
+        return redirect('emergency_slots_report')
+
+    if meta.get('approval_target') == 'regular':
+        messages.success(
+            request,
+            f"Approved for Regular slot: {sched.patient.pt_name} (MR: {sched.patient.mr_no}) rescheduled to "
+            f"{meta['new_date'].strftime('%d-%b-%Y')} on {meta['machine_name']} (Shift: {meta['shift_name']})."
+        )
+    else:
+        messages.success(
+            request,
+            f"Approved {sched.slot_category} slot for {sched.patient.pt_name} (MR: {sched.patient.mr_no}) — removed from main list and moved to Emergency / Vacant list."
+        )
     next_url = request.POST.get('next', '').strip()
     return redirect(next_url or 'emergency_slots_report')
 
@@ -993,12 +967,17 @@ def bulk_emergency_slot_action_view(request):
         return redirect('emergency_slots_report')
 
     action = request.POST.get('bulk_action', '').strip()
+    bulk_approve_for = request.POST.get('bulk_approve_for', '').strip().lower()
+    if bulk_approve_for not in ('emergency', 'regular'):
+        bulk_approve_for = ''
     selected_ids = request.POST.getlist('selected_request_ids')
     if not selected_ids:
         messages.warning(request, "Please select at least one pending request.")
         return redirect('emergency_slots_report')
 
     count_done = 0
+    count_emergency = 0
+    count_regular = 0
     for sid in selected_ids:
         sched = TreatmentSchedule.objects.select_related('patient', 'machine', 'shift', 'emergency_requested_machine', 'emergency_requested_shift', 'emergency_requested_by').filter(
             id=sid, is_emergency_slot=False, emergency_request_status='Pending'
@@ -1012,6 +991,8 @@ def bulk_emergency_slot_action_view(request):
             date_key = f'req_date_{sid}'
             mach_key = f'req_machine_{sid}'
             shift_key = f'req_shift_{sid}'
+            row_target_raw = request.POST.get(f'req_approve_for_{sid}', 'emergency').strip().lower()
+            row_target = bulk_approve_for or (row_target_raw if row_target_raw in ('emergency', 'regular') else 'emergency')
             has_date = date_key in request.POST
             has_mach = mach_key in request.POST
             has_shift = shift_key in request.POST
@@ -1024,12 +1005,20 @@ def bulk_emergency_slot_action_view(request):
             if err:
                 messages.error(request, f"{sched.patient.pt_name}: {err}")
                 continue
-            _approve_emergency_schedule(
+            ok, app_err, meta = _approve_emergency_schedule(
                 sched, request.user, request.META.get('REMOTE_ADDR'),
                 intended_date=parsed_date, mach_obj=mach_obj, shift_obj=shift_obj,
                 apply_date=has_date, apply_machine=has_mach, apply_shift=has_shift,
+                approval_target=row_target,
             )
+            if not ok:
+                messages.error(request, f"{sched.patient.pt_name}: {app_err}")
+                continue
             count_done += 1
+            if meta.get('approval_target') == 'regular':
+                count_regular += 1
+            else:
+                count_emergency += 1
         elif action == 'reject':
             sched.emergency_request_status = 'Rejected'
             sched.emergency_approved_by = request.user
@@ -1049,7 +1038,12 @@ def bulk_emergency_slot_action_view(request):
             count_done += 1
 
     if action == 'approve' and count_done:
-        messages.success(request, f"Approved {count_done} Emergency / Vacant slot request(s) — removed from main list and transferred to Emergency / Vacant list.")
+        parts = []
+        if count_emergency:
+            parts.append(f"{count_emergency} moved to Emergency / Vacant list")
+        if count_regular:
+            parts.append(f"{count_regular} rescheduled to Regular slot")
+        messages.success(request, f"Approved {count_done} request(s): {', '.join(parts)}.")
     elif action == 'reject' and count_done:
         messages.warning(request, f"Marked {count_done} request(s) as not approved — patients retained in the main list.")
 

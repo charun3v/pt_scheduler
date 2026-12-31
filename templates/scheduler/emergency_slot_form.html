@@ -88,22 +88,43 @@
             <input type="hidden" name="next" value="{{ next_url }}">
 
             <!-- Notice Banner -->
-            <div style="background: {% if not is_approver %}#eff6ff{% else %}#fffbeb{% endif %}; border: 1px solid {% if not is_approver %}#93c5fd{% else %}#fde68a{% endif %}; border-radius: 4px; padding: 10px 14px; margin-bottom: 18px; font-size: 12px; color: {% if not is_approver %}#1e40af{% else %}#92400e{% endif %}; display: flex; align-items: center; gap: 8px;">
+            <div id="approvalNoticeBanner" style="background: {% if not is_approver %}#eff6ff{% else %}#fffbeb{% endif %}; border: 1px solid {% if not is_approver %}#93c5fd{% else %}#fde68a{% endif %}; border-radius: 4px; padding: 10px 14px; margin-bottom: 18px; font-size: 12px; color: {% if not is_approver %}#1e40af{% else %}#92400e{% endif %}; display: flex; align-items: center; gap: 8px;">
                 <span style="font-size: 18px;">{% if not is_approver %}📨{% else %}⚠️{% endif %}</span>
-                <div>
+                <div id="approvalNoticeText">
                     <strong>Clinical Notice:</strong> 
                     {% if is_editing %}
                         Updating dedicated Emergency / Vacant slot attributes. These patients remain isolated from the regular daily machine start quota.
                     {% elif not is_approver %}
                         Consultants and Residents can only <strong>apply</strong> for Emergency / Vacant slots. Your request will be sent to <strong>Admin / SubAdmin</strong> for approval — this patient will remain in the main list until approved.
                     {% else %}
-                        Once approved, <em>"Patient has been shifted to Emergency / Vacant slot list - will be removed from the normal schedule list."</em> This action will be recorded in the system audit trail.
+                        Choose whether to approve for <strong>Emergency / Vacant Slot</strong> (patient is removed from the normal schedule list and moved to the Emergency / Vacant list) or <strong>Regular Slot</strong> (patient is rescheduled onto the selected Date, Machine &amp; Shift in the regular schedule).
                     {% endif %}
                 </div>
             </div>
 
-            <!-- Field 1: Slot Category (Emergency vs Vacant) -->
+            {% if is_approver and not is_editing %}
+            <!-- Approve For Selector (Admin / SubAdmin only) -->
             <div style="margin-bottom: 16px;">
+                <label style="display: block; font-weight: bold; font-size: 12px; color: #111; margin-bottom: 6px;">
+                    Approve For: *
+                </label>
+                <div style="display: flex; gap: 18px; align-items: center; flex-wrap: wrap; background: #ecfdf5; border: 1px solid #6ee7b7; padding: 10px 14px; border-radius: 4px;">
+                    <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; cursor: pointer; color: #991b1b;">
+                        <input type="radio" name="approve_for" value="emergency" id="approveForEmergency" checked onchange="toggleApprovalTarget();">
+                        <span>🚨 Emergency / Vacant Slot (Move out of regular list)</span>
+                    </label>
+                    <label style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; cursor: pointer; color: #0369a1;">
+                        <input type="radio" name="approve_for" value="regular" id="approveForRegular" onchange="toggleApprovalTarget();">
+                        <span>📅 Regular Slot (Reschedule in main schedule)</span>
+                    </label>
+                </div>
+            </div>
+            {% else %}
+            <input type="hidden" name="approve_for" value="emergency">
+            {% endif %}
+
+            <!-- Field 1: Slot Category (Emergency vs Vacant) -->
+            <div id="slotCategorySection" style="margin-bottom: 16px;">
                 <label style="display: block; font-weight: bold; font-size: 12px; color: #111; margin-bottom: 6px;">
                     Slot Filling Classification: *
                 </label>
@@ -121,7 +142,7 @@
 
             <!-- Field 2: Intended Start Date -->
             <div style="margin-bottom: 16px;">
-                <label for="intended_start_date" style="display: block; font-weight: bold; font-size: 12px; color: #111; margin-bottom: 4px;">
+                <label for="intended_start_date" id="intendedDateLabel" style="display: block; font-weight: bold; font-size: 12px; color: #111; margin-bottom: 4px;">
                     Intended Treatment Start Date: *
                 </label>
                 <div style="display: flex; align-items: center; gap: 8px;">
@@ -129,12 +150,15 @@
                            value="{{ default_intended_date }}"
                            min="{{ today }}"
                            {% if max_intended_date %}max="{{ max_intended_date }}"{% endif %}
+                           data-emergency-min="{{ today }}"
+                           data-emergency-max="{{ max_intended_date|default:'' }}"
+                           data-regular-min="{{ min_regular_date|default:'' }}"
                            style="padding: 7px 10px; font-size: 13px; border: 1px solid #707070; border-radius: 3px; font-weight: 600; width: 170px;">
-                    <span style="font-size: 11px; color: #666;">
+                    <span id="intendedDateHint" style="font-size: 11px; color: #666;">
                         Target date to accommodate patient
                     </span>
                 </div>
-                <div style="font-size: 11px; color: #b91c1c; margin-top: 5px;">
+                <div id="intendedDateWarning" style="font-size: 11px; color: #b91c1c; margin-top: 5px;">
                     {% if scheduled_date and scheduled_date > today_date %}
                         ⚠️ Intended date can only be on or after the current date (<strong>{{ today_date|date:"d-M-Y" }}</strong>) and before the scheduled start date (<strong>{{ scheduled_date|date:"d-M-Y" }}</strong>).
                     {% else %}
@@ -253,7 +277,7 @@
                 <a href="{% if next_url %}{{ next_url }}{% else %}{% url 'patient_detail' patient.id %}{% endif %}" class="action-ribbon-btn" style="padding: 7px 16px; font-size: 12px;">
                     Cancel
                 </a>
-                <button type="submit"
+                <button type="submit" id="emergencySubmitBtn"
                         style="background: {% if not is_approver %}#0369a1{% else %}#b91c1c{% endif %}; color: #ffffff; border: 1px solid {% if not is_approver %}#075985{% else %}#991b1b{% endif %}; padding: 8px 22px; font-weight: bold; font-size: 13px; border-radius: 4px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 4px rgba(0,0,0,0.18);">
                     {% if is_editing %}
                         💾 Save Emergency / Vacant Slot Changes
@@ -301,7 +325,70 @@
         }
     }
 
+    function toggleApprovalTarget() {
+        const regularRadio = document.getElementById('approveForRegular');
+        const isRegular = !!(regularRadio && regularRadio.checked);
+        const catSection = document.getElementById('slotCategorySection');
+        const reasonContainer = document.getElementById('reasonContainer');
+        const reasonSelect = document.getElementById('emergency_reason');
+        const intendedInput = document.getElementById('intended_start_date');
+        const dateLabel = document.getElementById('intendedDateLabel');
+        const dateWarn = document.getElementById('intendedDateWarning');
+        const submitBtn = document.getElementById('emergencySubmitBtn');
+
+        if (dateWarn && !dateWarn.dataset.emergencyHtml) {
+            dateWarn.dataset.emergencyHtml = dateWarn.innerHTML;
+        }
+
+        if (isRegular) {
+            if (catSection) catSection.style.display = 'none';
+            if (reasonContainer) reasonContainer.style.display = 'none';
+            if (reasonSelect) reasonSelect.required = false;
+            if (intendedInput) {
+                const regMin = intendedInput.getAttribute('data-regular-min') || '';
+                if (regMin) intendedInput.setAttribute('min', regMin);
+                else intendedInput.removeAttribute('min');
+                intendedInput.removeAttribute('max');
+            }
+            if (dateLabel) dateLabel.innerText = 'New Regular Start Date: *';
+            if (dateWarn) {
+                dateWarn.innerHTML = '📅 Patient will remain in the <strong>Main Regular Schedule</strong> and be rescheduled directly to this Date, Machine &amp; Shift (quota limit bypassed).';
+                dateWarn.style.color = '#0369a1';
+            }
+            if (submitBtn) {
+                submitBtn.innerText = '📅 Approve & Reschedule in Regular Slot';
+                submitBtn.style.background = '#0369a1';
+                submitBtn.style.borderColor = '#075985';
+            }
+        } else {
+            if (catSection) catSection.style.display = 'block';
+            toggleReasonField();
+            if (intendedInput) {
+                const emMin = intendedInput.getAttribute('data-emergency-min') || '';
+                const emMax = intendedInput.getAttribute('data-emergency-max') || '';
+                if (emMin) intendedInput.setAttribute('min', emMin);
+                else intendedInput.removeAttribute('min');
+                if (emMax) intendedInput.setAttribute('max', emMax);
+                else intendedInput.removeAttribute('max');
+            }
+            if (dateLabel) dateLabel.innerText = 'Intended Treatment Start Date: *';
+            if (dateWarn) {
+                if (dateWarn.dataset.emergencyHtml) {
+                    dateWarn.innerHTML = dateWarn.dataset.emergencyHtml;
+                }
+                dateWarn.style.color = '#b91c1c';
+            }
+            if (submitBtn && regularRadio) {
+                submitBtn.innerText = '⚡ Approve & Shift to Emergency / Vacant Slot List';
+                submitBtn.style.background = '#b91c1c';
+                submitBtn.style.borderColor = '#991b1b';
+            }
+        }
+    }
+
     function toggleReasonField() {
+        const regularRadio = document.getElementById('approveForRegular');
+        if (regularRadio && regularRadio.checked) return;
         const isEmergency = document.getElementById('catEmergency').checked;
         const reasonContainer = document.getElementById('reasonContainer');
         const reasonSelect = document.getElementById('emergency_reason');
@@ -316,7 +403,7 @@
 
     // Run on page load
     document.addEventListener('DOMContentLoaded', function() {
-        toggleReasonField();
+        toggleApprovalTarget();
         const reasonSel = document.getElementById('emergency_reason');
         if (reasonSel && reasonSel.value === 'Others') {
             const customWrap = document.getElementById('customReasonWrapper');

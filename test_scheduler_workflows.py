@@ -8064,6 +8064,162 @@ def run_tests():
         Patient.objects.filter(mr_no__gte=9979000, mr_no__lt=9979100).delete()
     print("✓ Test 79 Passed: Backup Excel Export (#C0C0C0, DD-MMM-YY, machine header, weekly spacer) & Backup Hard Copy Print Preview (default 1 page/machine).")
 
+    # =========================================================================
+    # TEST 80: EMERGENCY SLOT APPROVAL CHOICE [EMERGENCY VS REGULAR SLOT]
+    # =========================================================================
+    print("\nRunning Test 80: Emergency Slot Approval Choice (Emergency Slot vs Regular Slot Reschedule)...")
+    from django.contrib.auth.models import User as AuthUser80
+    Patient.objects.filter(mr_no__gte=9980000, mr_no__lt=9980020).delete()
+    AuditLog.objects.filter(mr_no__in=['9980001', '9980002', '9980003', '9980004']).delete()
+    admin80 = AuthUser80.objects.filter(is_active=True, profile__role__role_id=1).first() or AuthUser80.objects.filter(is_superuser=True, is_active=True).first()
+    sub80 = AuthUser80.objects.filter(is_active=True, profile__role__role_id=2).first() or admin80
+    res80 = AuthUser80.objects.filter(is_active=True, profile__role__role_id=4).first()
+    cons80 = Consultant.objects.filter(is_active=True).first()
+    machines80 = list(Machine.objects.filter(is_active=True, treatment_mode='Teletherapy').order_by('display_order', 'name')[:2])
+    shifts80 = list(Shift.objects.filter(is_active=True).order_by('display_order')[:2])
+    m1_80 = machines80[0]
+    m2_80 = machines80[1] if len(machines80) > 1 else m1_80
+    sh1_80 = shifts80[0]
+    sh2_80 = shifts80[1] if len(shifts80) > 1 else sh1_80
+    today80 = date.today()
+    orig_start80 = today80 + timedelta(days=14)
+    target_em80 = today80 + timedelta(days=2)
+    target_reg80 = today80 + timedelta(days=3)
+    target_reg_later80 = today80 + timedelta(days=20)
+    try:
+        pts80 = []
+        scheds80 = []
+        for idx80, cat80 in enumerate(['Emergency', 'Emergency', 'Vacant', 'Emergency'], start=1):
+            pt80 = Patient.objects.create(
+                mr_no=9980000 + idx80,
+                pt_name=f"EmChoice Pt {idx80}",
+                rt_no=f"80{idx80:02d}",
+                age=52,
+                sex='M',
+                diagnosis="Ca Test",
+                primary_consultant=cons80,
+                phone_no="9876543210",
+            )
+            sc80 = TreatmentSchedule.objects.create(
+                patient=pt80,
+                treatment_type='Teletherapy',
+                machine=m1_80,
+                shift=sh1_80,
+                date_of_sim=today80,
+                date_of_start=orig_start80,
+                status='Scheduled',
+            )
+            pts80.append(pt80)
+            scheds80.append(sc80)
+
+        # Resident submits requests for all 4 patients
+        c_res80 = Client()
+        c_res80.force_login(res80)
+        for idx80, (sc80, cat80) in enumerate(zip(scheds80, ['Emergency', 'Emergency', 'Vacant', 'Emergency']), start=1):
+            r_req = c_res80.post(f'/scheduler/course/{sc80.id}/emergency-slot/', {
+                'slot_category': cat80,
+                'intended_start_date': target_em80.isoformat(),
+                'emergency_reason': 'Pain' if cat80 == 'Emergency' else '',
+                'machine_id': str(m1_80.id),
+                'shift_id': str(sh1_80.id),
+                'notes': f'Need earlier start #{idx80}',
+            })
+            assert r_req.status_code == 302
+            sc80.refresh_from_db()
+            assert sc80.emergency_request_status == 'Pending'
+            assert sc80.is_emergency_slot is False
+
+        # SubAdmin sees "Approve for" controls on both Excel queue and single-course page
+        c_sub80 = Client()
+        c_sub80.force_login(sub80)
+        q_html80 = c_sub80.get('/reports/emergency-slots/').content.decode('utf-8')
+        assert f'name="req_approve_for_{scheds80[0].id}"' in q_html80
+        assert 'name="bulk_approve_for"' in q_html80
+        assert 'Regular slot' in q_html80
+        form_html80 = c_sub80.get(f'/scheduler/course/{scheds80[3].id}/emergency-slot/').content.decode('utf-8')
+        assert 'name="approve_for"' in form_html80
+        assert 'Regular Slot (Reschedule in main schedule)' in form_html80
+
+        # 1. Approve scheds80[0] for EMERGENCY -> moves to Emergency list, removed from main schedule
+        r_em = c_sub80.post(f'/reports/emergency-slots/{scheds80[0].id}/approve/', {
+            'intended_start_date': target_em80.isoformat(),
+            'machine_id': str(m2_80.id),
+            'shift_id': str(sh2_80.id),
+            'approve_for': 'emergency',
+        })
+        assert r_em.status_code == 302
+        scheds80[0].refresh_from_db()
+        assert scheds80[0].is_emergency_slot is True
+        assert scheds80[0].date_of_start is None
+        assert scheds80[0].intended_start_date == target_em80
+        assert scheds80[0].machine_id == m2_80.id
+        assert scheds80[0].shift_id == sh2_80.id
+        assert scheds80[0].status == 'Emergency'
+        assert scheds80[0].emergency_request_status == 'Approved'
+        assert AuditLog.objects.filter(mr_no='9980001', action='EMERGENCY_SLOT_APPROVED').exists()
+
+        # 2. Approve scheds80[1] for REGULAR SLOT -> stays out of Emergency list, rescheduled to selected regular Date/Machine/Shift
+        r_reg = c_sub80.post(f'/reports/emergency-slots/{scheds80[1].id}/approve/', {
+            'intended_start_date': target_reg80.isoformat(),
+            'machine_id': str(m2_80.id),
+            'shift_id': str(sh2_80.id),
+            'approve_for': 'regular',
+        })
+        assert r_reg.status_code == 302
+        scheds80[1].refresh_from_db()
+        assert scheds80[1].is_emergency_slot is False
+        assert scheds80[1].status == 'Scheduled'
+        assert scheds80[1].date_of_start == target_reg80
+        assert scheds80[1].original_scheduled_date == orig_start80
+        assert scheds80[1].machine_id == m2_80.id
+        assert scheds80[1].shift_id == sh2_80.id
+        assert scheds80[1].intended_start_date is None
+        assert scheds80[1].emergency_request_status == 'Approved'
+        assert AuditLog.objects.filter(mr_no='9980002', action='EMERGENCY_APPROVED_REGULAR_SLOT').exists()
+        pd_reg80 = c_sub80.get(f'/patients/{pts80[1].id}/').content.decode('utf-8')
+        assert "Rescheduled in Regular Slot" in pd_reg80
+
+        # 3. Bulk approve scheds80[2] (Vacant -> Emergency/Vacant preserved) using per-row choice
+        r_bulk = c_sub80.post('/reports/emergency-slots/bulk-action/', {
+            'bulk_action': 'approve',
+            'bulk_approve_for': '',
+            'selected_request_ids': [str(scheds80[2].id)],
+            f'req_approve_for_{scheds80[2].id}': 'emergency',
+            f'req_date_{scheds80[2].id}': target_em80.isoformat(),
+            f'req_machine_{scheds80[2].id}': str(m1_80.id),
+            f'req_shift_{scheds80[2].id}': str(sh1_80.id),
+        })
+        assert r_bulk.status_code == 302
+        scheds80[2].refresh_from_db()
+        assert scheds80[2].is_emergency_slot is True
+        assert scheds80[2].status == 'Vacant'
+        assert scheds80[2].date_of_start is None
+
+        # 4. Single-course approval page: Admin approves scheds80[3] for REGULAR SLOT (even date > original date)
+        c_adm80 = Client()
+        c_adm80.force_login(admin80)
+        r_single_reg = c_adm80.post(f'/scheduler/course/{scheds80[3].id}/emergency-slot/', {
+            'approve_for': 'regular',
+            'slot_category': 'Emergency',
+            'intended_start_date': target_reg_later80.isoformat(),
+            'emergency_reason': '',
+            'machine_id': str(m2_80.id),
+            'shift_id': str(sh2_80.id),
+            'notes': 'Moved to DBX regular slot',
+        })
+        assert r_single_reg.status_code == 302
+        scheds80[3].refresh_from_db()
+        assert scheds80[3].is_emergency_slot is False
+        assert scheds80[3].status == 'Scheduled'
+        assert scheds80[3].date_of_start == target_reg_later80
+        assert scheds80[3].machine_id == m2_80.id
+        assert scheds80[3].shift_id == sh2_80.id
+        assert scheds80[3].emergency_request_status == 'Approved'
+    finally:
+        Patient.objects.filter(mr_no__gte=9980000, mr_no__lt=9980020).delete()
+        AuditLog.objects.filter(mr_no__in=['9980001', '9980002', '9980003', '9980004']).delete()
+    print("✓ Test 80 Passed: Emergency Slot Approval option [Emergency vs Regular slot] works across per-row, bulk & single-course approval.")
+
     print("\n==================================================")
     print("ALL RADIOTHERAPY SCHEDULER TESTS PASSED (100% GREEN)!")
     print("==================================================")

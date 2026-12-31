@@ -515,6 +515,10 @@
                                                     <span class="badge-status" style="background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; padding: 2px 6px; font-size: 10px; font-weight: 600; border-radius: 3px;" title="Not approved: {{ s.emergency_rejection_reason|default:'Retained in main list' }}">
                                                         ❌ Emergency Not Approved
                                                     </span>
+                                                    {% elif s.emergency_request_status == 'Approved' and s.emergency_approved_at %}
+                                                    <span class="badge-status" style="background: #e0f2fe; color: #0369a1; border: 1px solid #7dd3fc; padding: 2px 6px; font-size: 10px; font-weight: 600; border-radius: 3px;" title="Approved for Regular Slot reschedule by {{ s.emergency_approved_by.profile.display_name|default:s.emergency_approved_by.username|default:'Admin' }} on {{ s.emergency_approved_at|date:'d-M-Y H:i' }}">
+                                                        📅 Rescheduled in Regular Slot ({{ s.emergency_approved_by.profile.display_name|default:s.emergency_approved_by.username|default:'Admin' }} • {{ s.emergency_approved_at|date:'d-M-Y H:i' }})
+                                                    </span>
                                                     {% endif %}
                                                     <a href="{% url 'emergency_slot_view' s.id %}" class="action-ribbon-btn" style="padding: 2px 6px; font-size: 10px; color: #b91c1c; border-color: #f87171; background: #fff5f5; font-weight: 600;" title="{% if IS_ADMIN_OR_SUBADMIN %}Shift patient to Emergency or Vacant slot list{% else %}Apply for Emergency or Vacant slot (requires Admin/SubAdmin approval){% endif %}">
                                                         {% if IS_ADMIN_OR_SUBADMIN %}🚨 Add to Emergency slot{% else %}🚨 Apply for Emergency slot{% endif %}

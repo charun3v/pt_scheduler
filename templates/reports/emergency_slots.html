@@ -191,11 +191,18 @@
             {% if is_approver and pending_count > 0 %}
             <div style="background: #fffbeb; border-bottom: 1px solid #fde68a; padding: 6px 12px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
                 <div style="font-size: 11px; color: #78350f;">
-                    Select rows to bulk approve or reject, or use per-row action buttons. Inline cell edits auto-save immediately.
+                    Select rows to bulk approve or reject, or choose <strong>Approve for: [Emergency / Regular slot]</strong> per row. Inline cell edits auto-save immediately.
                 </div>
-                <div style="display: flex; gap: 6px; align-items: center;">
+                <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
+                    <label for="bulkApproveFor" style="font-size: 11px; font-weight: 700; color: #78350f;">Approve for:</label>
+                    <select name="bulk_approve_for" id="bulkApproveFor"
+                            style="padding: 3px 6px; font-size: 11px; font-weight: 600; border: 1px solid #d97706; border-radius: 3px; background: #fff;">
+                        <option value="">-- Use each row's choice --</option>
+                        <option value="emergency">🚨 Emergency / Vacant Slot</option>
+                        <option value="regular">📅 Regular Slot</option>
+                    </select>
                     <button type="submit" name="bulk_action" value="approve"
-                            onclick="return confirm('Approve selected requests? Approved patients will be removed from the main schedule list and transferred to the Emergency / Vacant list.');"
+                            onclick="return confirm('Approve selected requests using the selected Emergency / Regular slot option?');"
                             style="background: #047857; color: #fff; border: 1px solid #065f46; padding: 4px 10px; font-size: 11px; font-weight: bold; border-radius: 3px; cursor: pointer;">
                         ✅ Approve Selected
                     </button>
@@ -239,12 +246,12 @@
                             <th>MR No.</th>
                             <th>Patient Name</th>
                             <th>Diagnosis</th>
-                            <th>Special Technique</th>
+                            <th style="width: 102px; max-width: 102px;">Special Technique</th>
                             <th style="text-align: center;">Type</th>
                             <th style="text-align: center;">Current Main Start</th>
-                            <th class="col-edit-header">Requested Date</th>
+                            <th class="col-edit-header">Requested start date</th>
                             <th class="col-edit-header">Machine</th>
-                            <th class="col-edit-header">Shift</th>
+                            <th class="col-edit-header" style="width: 48px; max-width: 48px; text-align: center;">Shift</th>
                             <th>Reason / Indication</th>
                             <th>Consultant</th>
                             <th>Requested By</th>
@@ -272,7 +279,7 @@
                             <td style="max-width: 185px; overflow: hidden; text-overflow: ellipsis; color: #334155;" title="{{ req.patient.diagnosis|default:'-' }}">
                                 {{ req.patient.diagnosis|default:"-" }}
                             </td>
-                            <td style="max-width: 120px; overflow: hidden; text-overflow: ellipsis; color: #0369a1; font-weight: 600;" title="{{ req.special_technique_sheet_display }}">
+                            <td style="width: 102px; max-width: 102px; overflow: hidden; text-overflow: ellipsis; color: #0369a1; font-weight: 600;" title="{{ req.special_technique_sheet_display }}">
                                 {{ req.special_technique_sheet_display }}
                             </td>
                             <td style="text-align: center;">
@@ -307,8 +314,9 @@
                                     {% endfor %}
                                 </select>
                             </td>
-                            <td style="min-width: 85px;">
+                            <td style="width: 48px; max-width: 48px; text-align: center;">
                                 <select name="req_shift_{{ req.id }}" id="req_shift_{{ req.id }}" class="excel-cell-select"
+                                        style="width: 42px; padding: 1px 2px; text-align: center;"
                                         onchange="saveEmergencyGridRow('{{ req.id }}', 'req');">
                                     <option value="">-</option>
                                     {% for sh in all_shifts %}
@@ -325,7 +333,7 @@
                             <td>
                                 {% if req.emergency_requested_machine %}{{ req.emergency_requested_machine.name }}{% elif req.machine %}{{ req.machine.name }}{% else %}Unassigned{% endif %}
                             </td>
-                            <td style="text-align: center;">
+                            <td style="width: 48px; max-width: 48px; text-align: center;">
                                 {% if req.emergency_requested_shift %}{{ req.emergency_requested_shift.name }}{% elif req.shift %}{{ req.shift.name }}{% else %}-{% endif %}
                             </td>
                             {% endif %}
@@ -345,7 +353,15 @@
                                 {% if is_approver %}
                                 <div style="display: inline-flex; align-items: center; gap: 4px;">
                                     <span id="req-ind-{{ req.id }}" class="save-indicator saved">Saved ✓</span>
-                                    <button type="button" onclick="approveSinglePendingRow('{{ req.id }}');"
+                                    <select name="req_approve_for_{{ req.id }}" id="req_approve_for_{{ req.id }}"
+                                            class="excel-cell-select"
+                                            style="width: 122px; font-size: 10.5px; font-weight: 700; color: #1e293b; border-color: #cbd5e1;"
+                                            onchange="updateApproveTargetVisual('{{ req.id }}');"
+                                            title="Approve for Emergency Slot (moves out of main list) OR Regular Slot (reschedules onto selected Date, Machine & Shift)">
+                                        <option value="emergency" selected>{% if req.emergency_requested_category == 'Vacant' %}⚡ Emergency/Vacant{% else %}🚨 Emergency{% endif %}</option>
+                                        <option value="regular">📅 Regular slot</option>
+                                    </select>
+                                    <button type="button" id="req_approve_btn_{{ req.id }}" onclick="approveSinglePendingRow('{{ req.id }}');"
                                             class="action-ribbon-btn"
                                             style="background: #047857; color: #fff; border-color: #065f46; padding: 2px 7px; font-size: 10.5px; font-weight: 700; cursor: pointer;"
                                             title="Approve & transfer from main list to Emergency/Vacant list">
@@ -511,12 +527,12 @@
                         <th style="padding: 4px 6px; background: #b91c1c; color: #fff;">MR No.</th>
                         <th style="padding: 4px 6px; background: #b91c1c; color: #fff;">Patient Name</th>
                         <th style="padding: 4px 6px; background: #b91c1c; color: #fff;">Diagnosis</th>
-                        <th style="padding: 4px 6px; background: #b91c1c; color: #fff;">Special Technique</th>
+                        <th style="padding: 4px 6px; width: 102px; max-width: 102px; background: #b91c1c; color: #fff;">Special Technique</th>
                         <th style="padding: 4px 6px; text-align: center; background: #b91c1c; color: #fff;">Classification</th>
                         <th style="padding: 4px 6px; text-align: center; {% if is_approver %}background: #14532d; color: #dcfce7;{% else %}background: #b91c1c; color: #fff;{% endif %}">Intended Start</th>
                         <th style="padding: 4px 6px; background: #b91c1c; color: #fff;" title="Emergency Indication">Emergency Indication</th>
                         <th style="padding: 4px 6px; {% if is_approver %}background: #14532d; color: #dcfce7;{% else %}background: #b91c1c; color: #fff;{% endif %}">Machine</th>
-                        <th style="padding: 4px 6px; {% if is_approver %}background: #14532d; color: #dcfce7;{% else %}background: #b91c1c; color: #fff;{% endif %}">Shift</th>
+                        <th style="padding: 4px 6px; width: 48px; max-width: 48px; text-align: center; {% if is_approver %}background: #14532d; color: #dcfce7;{% else %}background: #b91c1c; color: #fff;{% endif %}">Shift</th>
                         <th style="padding: 4px 6px; background: #b91c1c; color: #fff;">Consultant</th>
                         <th style="padding: 4px 6px; background: #b91c1c; color: #fff;">Jr. Resident</th>
                         <th style="padding: 4px 6px; background: #b91c1c; color: #fff;">Request / Approval Log</th>
@@ -534,7 +550,7 @@
                         </td>
                         <td style="font-weight: 700; color: #111; max-width: 170px; overflow: hidden; text-overflow: ellipsis;" class="col-name" title="{{ s.patient.pt_name }}">{{ s.patient.pt_name }}</td>
                         <td style="color: #334155; max-width: 190px; overflow: hidden; text-overflow: ellipsis;" class="col-diagnosis" title="{{ s.patient.diagnosis|default:'-' }}">{{ s.patient.diagnosis|default:"-" }}</td>
-                        <td style="color: #0369a1; font-weight: 600; max-width: 125px; overflow: hidden; text-overflow: ellipsis;" class="col-spec-tech" title="{{ s.special_technique_sheet_display }}">{{ s.special_technique_sheet_display }}</td>
+                        <td style="color: #0369a1; font-weight: 600; width: 102px; max-width: 102px; overflow: hidden; text-overflow: ellipsis;" class="col-spec-tech" title="{{ s.special_technique_sheet_display }}">{{ s.special_technique_sheet_display }}</td>
                         <td style="text-align: center;">
                             {% if s.slot_category == 'Emergency' or s.status == 'Emergency' %}
                                 <span class="badge-status" style="background: #fee2e2; color: #991b1b; border: 1px solid #f87171; font-weight: bold; font-size: 10px; padding: 1px 5px; white-space: nowrap;">
@@ -579,9 +595,10 @@
                                 <strong>{{ s.machine.name|default:'Unassigned' }}</strong>
                             {% endif %}
                         </td>
-                        <td style="min-width: 75px; text-align: center;">
+                        <td style="width: 48px; max-width: 48px; text-align: center;">
                             {% if is_approver %}
                                 <select id="em_shift_{{ s.id }}" class="excel-cell-select"
+                                        style="width: 42px; padding: 1px 2px; text-align: center;"
                                         onchange="saveEmergencyGridRow('{{ s.id }}', 'em');">
                                     <option value="">-</option>
                                     {% for sh in all_shifts %}
@@ -887,15 +904,32 @@
         form.submit();
     }
 
+    function updateApproveTargetVisual(schedId) {
+        const targetEl = document.getElementById('req_approve_for_' + schedId);
+        const btnEl = document.getElementById('req_approve_btn_' + schedId);
+        if (!targetEl || !btnEl) return;
+        if (targetEl.value === 'regular') {
+            btnEl.style.background = '#0369a1';
+            btnEl.style.borderColor = '#075985';
+            btnEl.title = 'Approve for Regular slot & reschedule onto selected Date, Machine & Shift';
+        } else {
+            btnEl.style.background = '#047857';
+            btnEl.style.borderColor = '#065f46';
+            btnEl.title = 'Approve & transfer from main list to Emergency/Vacant list';
+        }
+    }
+
     function approveSinglePendingRow(schedId) {
         const dateEl = document.getElementById('req_date_' + schedId);
         const machEl = document.getElementById('req_machine_' + schedId);
         const shiftEl = document.getElementById('req_shift_' + schedId);
+        const targetEl = document.getElementById('req_approve_for_' + schedId);
         const url = "{% url 'approve_emergency_slot' 0 %}".replace('/0/', '/' + schedId + '/');
         submitDynamicPost(url, {
             intended_start_date: dateEl ? dateEl.value : '',
             machine_id: machEl ? machEl.value : '',
-            shift_id: shiftEl ? shiftEl.value : ''
+            shift_id: shiftEl ? shiftEl.value : '',
+            approve_for: targetEl ? targetEl.value : 'emergency'
         });
     }
 
