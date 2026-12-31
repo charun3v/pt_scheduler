@@ -54,7 +54,14 @@ def format_user_display_name(user) -> str:
         return ''
     profile = getattr(user, 'profile', None)
     prefix_str = (profile.prefix or '').strip() if profile else ''
-    full_name = (user.get_full_name() or user.first_name or '').strip()
+    first = (user.first_name or '').strip()
+    last = (user.last_name or '').strip()
+    if first and last and first.lower().endswith(last.lower()):
+        full_name = first
+    elif first and last:
+        full_name = f"{first} {last}".strip()
+    else:
+        full_name = (user.get_full_name() or first or last).strip()
     if not full_name:
         return f"{prefix_str} {user.username}".strip() if prefix_str else user.username
     if prefix_str:

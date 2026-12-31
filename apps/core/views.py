@@ -477,6 +477,7 @@ def user_approve_view(request, user_id):
 
         if fname:
             target_user.first_name = fname
+            target_user.last_name = ''
 
         role_obj = Role.objects.filter(role_id=role_id).first() if role_id.isdigit() else profile.role
         if not role_obj:
@@ -744,6 +745,7 @@ def user_edit_view(request, user_id):
         role_id = request.POST.get('role_id')
 
         target_user.first_name = fname
+        target_user.last_name = ''
         
         # Only Admin can toggle active status
         if user_is_admin and target_user.id != request.user.id:
