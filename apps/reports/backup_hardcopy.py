@@ -178,22 +178,38 @@ def _extract_backup_query_context(request):
         # Flatten weekly_rows for Excel export
         weekly_rows = [row for blk in day_blocks for row in blk]
 
-        # Paginate day_blocks cleanly without splitting any multi-shift merged date block across pages
+        # Paginate day_blocks cleanly by vertical row units (normal=1, empty slot=2x height, spacer=0.5)
+        # without splitting any multi-shift merged date block across pages
+        def _block_units(blk_items):
+            total_u = 0.0
+            for it in blk_items:
+                if it.get('is_spacer'):
+                    total_u += 0.5
+                elif it.get('is_empty_slot'):
+                    total_u += 2.0
+                else:
+                    total_u += 1.0
+            return total_u
+
         pages = []
         current_page = []
+        current_units = 0.0
         for blk in day_blocks:
             is_spacer_blk = len(blk) == 1 and blk[0]['is_spacer']
             if not current_page and is_spacer_blk:
                 continue
-            if current_page and len(current_page) + len(blk) > ROWS_PER_PRINT_PAGE:
+            blk_units = _block_units(blk)
+            if current_page and (current_units + blk_units) > ROWS_PER_PRINT_PAGE:
                 while current_page and current_page[-1]['is_spacer']:
                     current_page.pop()
                 if current_page:
                     pages.append(current_page)
                 current_page = []
+                current_units = 0.0
                 if is_spacer_blk:
                     continue
             current_page.extend(blk)
+            current_units += blk_units
 
         while current_page and current_page[-1]['is_spacer']:
             current_page.pop()
@@ -442,8 +458,23 @@ def backup_hardcopy_pdf_view(request):
     from reportlab.lib.pagesizes import A4
     from reportlab.lib.styles import ParagraphStyle
     from reportlab.lib.units import cm
+    from reportlab.pdfbase.pdfmetrics import stringWidth
     from reportlab.platypus import PageBreak, Paragraph, SimpleDocTemplate, Table, TableStyle
     from apps.reports.views import ensure_calibri_registered
+
+    def _clip_cell_text(value, font_name, font_size, max_width_pt):
+        """Truncate single-line text cleanly at the cell border without wrapping or overflow."""
+        text = str(value or '').replace('\r', ' ').replace('\n', ' ').strip()
+        if not text or stringWidth(text, font_name, font_size) <= max_width_pt:
+            return text
+        lo, hi = 0, len(text)
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if stringWidth(text[:mid], font_name, font_size) <= max_width_pt:
+                lo = mid
+            else:
+                hi = mid - 1
+        return text[:lo]
 
     ctx = _extract_backup_query_context(request)
     calibri_reg, calibri_bold = ensure_calibri_registered()
@@ -490,22 +521,6 @@ def backup_hardcopy_pdf_view(request):
         fontSize=8,
         leading=9.5,
         alignment=TA_CENTER,
-        textColor=colors.black,
-    )
-    td_style_left = ParagraphStyle(
-        'BackupTdL',
-        fontName=calibri_reg,
-        fontSize=8,
-        leading=9.5,
-        alignment=TA_LEFT,
-        textColor=colors.black,
-    )
-    td_style_bold = ParagraphStyle(
-        'BackupTdB',
-        fontName=calibri_bold,
-        fontSize=8,
-        leading=9.5,
-        alignment=TA_LEFT,
         textColor=colors.black,
     )
     td_style_center = ParagraphStyle(
@@ -572,6 +587,12 @@ def backup_hardcopy_pdf_view(request):
             ('BOTTOMPADDING', (0, 1), (-1, -1), 1.5),
             ('LEFTPADDING', (0, 0), (-1, -1), 2),
             ('RIGHTPADDING', (0, 0), (-1, -1), 2),
+            ('FONTNAME', (0, 2), (-1, -1), calibri_reg),
+            ('FONTSIZE', (0, 2), (-1, -1), 8),
+            ('LEADING', (0, 2), (-1, -1), 9.5),
+            ('TEXTCOLOR', (0, 2), (-1, -1), colors.black),
+            ('ALIGN', (0, 2), (3, -1), 'CENTER'),
+            ('ALIGN', (4, 2), (7, -1), 'LEFT'),
         ]
         row_heights = [20, 22]
 
@@ -580,6 +601,7 @@ def backup_hardcopy_pdf_view(request):
             style_cmds.append(('SPAN', (0, 2), (7, 2)))
             row_heights.append(22)
         else:
+            cell_pad_pt = 4.5
             r_cursor = 2
             for item in page_rows:
                 if item['is_spacer']:
@@ -591,21 +613,25 @@ def backup_hardcopy_pdf_view(request):
                     r_cursor += 1
                     continue
 
-                date_cell = Paragraph(xml_escape(item['date_str']), td_style_center) if item.get('show_date_cell', True) else ''
-                table_data.append([
-                    date_cell,
-                    Paragraph(xml_escape(str(item['shift'])), td_style_center),
-                    Paragraph(xml_escape(str(item['mr_no'])), td_style_center),
-                    Paragraph(xml_escape(str(item['rt_no'])), td_style_center),
-                    Paragraph(xml_escape(str(item['pt_name'])), td_style_bold),
-                    Paragraph(xml_escape(str(item['diagnosis'])), td_style_left),
-                    Paragraph(xml_escape(str(item['consultant'])), td_style_left),
-                    Paragraph(xml_escape(str(item['jr_resident'])), td_style_left),
-                ])
+                raw_cells = [
+                    item['date_str'] if item.get('show_date_cell', True) else '',
+                    item['shift'],
+                    item['mr_no'],
+                    item['rt_no'],
+                    item['pt_name'],
+                    item['diagnosis'],
+                    item['consultant'],
+                    item['jr_resident'],
+                ]
+                clipped_row = [
+                    _clip_cell_text(val, calibri_reg, 8, max(8.0, col_widths[c_idx] - cell_pad_pt)) if val != '' else ''
+                    for c_idx, val in enumerate(raw_cells)
+                ]
+                table_data.append(clipped_row)
                 if item.get('show_date_cell') and item.get('date_rowspan', 1) > 1:
                     span_n = item['date_rowspan']
                     style_cmds.append(('SPAN', (0, r_cursor), (0, r_cursor + span_n - 1)))
-                row_heights.append(None)
+                row_heights.append(26 if item.get('is_empty_slot') else 13)
                 r_cursor += 1
 
         tbl = Table(table_data, colWidths=col_widths, rowHeights=row_heights, repeatRows=2)

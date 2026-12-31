@@ -140,6 +140,17 @@
             word-wrap: break-word;
             overflow-wrap: anywhere;
         }
+        .backup-table tr.filled-slot-row {
+            height: 13pt;
+        }
+        .backup-table tr.filled-slot-row td {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: clip;
+        }
+        .backup-table tr.empty-slot-row {
+            height: 26pt;
+        }
         .backup-table tr.week-spacer-row td {
             height: 7px;
             padding: 0;
@@ -288,7 +299,7 @@
                                 <td colspan="8"></td>
                             </tr>
                             {% else %}
-                            <tr>
+                            <tr class="{% if item.is_empty_slot %}empty-slot-row{% else %}filled-slot-row{% endif %}">
                                 {% if item.show_date_cell %}
                                 <td {% if item.date_rowspan > 1 %}rowspan="{{ item.date_rowspan }}" style="text-align: center; vertical-align: middle; white-space: nowrap;"{% else %}style="text-align: center; white-space: nowrap;"{% endif %}>
                                     {{ item.date_str }}
