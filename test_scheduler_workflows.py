@@ -7972,6 +7972,98 @@ def run_tests():
         AuditLog.objects.filter(mr_no='9978001').delete()
     print("✓ Test 78 Passed: Duplicate schedule prevention, compact summary prompt, and Completed/Cancelled/Deferred rebooking.")
 
+    # =========================================================================
+    # TEST 79: BACKUP EXCEL EXPORT (MACHINE ON TOP + WEEKLY SPACER) & BACKUP HARD COPY PRINT
+    # =========================================================================
+    print("\nRunning Test 79: Backup Excel Export & Backup Hard Copy Print Preview (Admin & SubAdmin)...")
+    from django.contrib.auth.models import User as AuthUser79
+    Patient.objects.filter(mr_no__gte=9979000, mr_no__lt=9979100).delete()
+    admin79 = AuthUser79.objects.filter(is_active=True, profile__role__role_id=1).first() or AuthUser79.objects.filter(is_superuser=True, is_active=True).first()
+    sub79 = AuthUser79.objects.filter(is_active=True, profile__role__role_id=2).first()
+    res79 = AuthUser79.objects.filter(is_active=True, profile__role__role_id=4).first()
+    cons79 = Consultant.objects.filter(is_active=True).first()
+    machines79 = list(Machine.objects.filter(is_active=True, treatment_mode='Teletherapy').order_by('display_order', 'name')[:2])
+    shift79 = Shift.objects.filter(is_active=True).first()
+    base_mon79 = date.today() + timedelta(days=((7 - date.today().weekday()) % 7 or 7))
+    try:
+        m1_79 = machines79[0]
+        m2_79 = machines79[1] if len(machines79) > 1 else machines79[0]
+        # 52 patients on m1 across 2 weeks -> tests weekly spacer + 2-page A4 portrait pagination (48 rows/page)
+        for idx79 in range(52):
+            pt79 = Patient.objects.create(
+                mr_no=9979000 + idx79,
+                pt_name=f"Backup Pt {idx79:02d}",
+                rt_no=f"49{idx79:02d}",
+                age=50,
+                sex='F',
+                diagnosis=f"Ca Test Dx {idx79}",
+                primary_consultant=cons79,
+                phone_no="9876543210",
+            )
+            wk_offset = 0 if idx79 < 5 else 7
+            TreatmentSchedule.objects.create(
+                patient=pt79,
+                treatment_type='Teletherapy',
+                machine=m1_79 if idx79 < 51 else m2_79,
+                shift=shift79,
+                date_of_sim=base_mon79 - timedelta(days=2),
+                date_of_start=base_mon79 + timedelta(days=wk_offset),
+                jr_resident="Dr. Disha",
+                status='Scheduled',
+            )
+
+        # Non-admin/non-subadmin strictly blocked
+        c_res79 = Client()
+        c_res79.force_login(res79)
+        assert c_res79.get('/reports/backup-hardcopy/print/').status_code == 302
+        assert c_res79.get('/reports/backup-hardcopy/excel/').status_code == 302
+
+        # Both Admin & SubAdmin allowed
+        for actor79 in ([admin79, sub79] if sub79 else [admin79]):
+            c79 = Client()
+            c79.force_login(actor79)
+            r_xl = c79.get(
+                f'/reports/backup-hardcopy/excel/?start_date={base_mon79.isoformat()}&end_date={(base_mon79 + timedelta(days=10)).isoformat()}'
+                f'&machines={m1_79.id}&machines={m2_79.id}'
+            )
+            assert r_xl.status_code == 200
+            wb79 = openpyxl.load_workbook(io.BytesIO(r_xl.content))
+            ws1 = wb79.worksheets[0]
+            assert str(ws1['A1'].value) == m1_79.name
+            merged_strs = [str(rng) for rng in ws1.merged_cells.ranges]
+            assert 'A1:H1' in merged_strs
+            hdrs = [ws1.cell(row=2, column=col).value for col in range(1, 9)]
+            assert hdrs == ['Date_of_start', 'Shift', 'MR_No', 'RT_No', 'Pt_name', 'Diagnosis', 'Primary Consultant', 'Jr_Resident']
+            assert 'C0C0C0' in str(ws1['A2'].fill.start_color.rgb)
+            assert ws1['A3'].number_format == 'DD/MM/YY'
+            # Empty Tue-Fri weekday shift rows have merged Column A dates, plus blank spacer row between Week 1 and Week 2
+            assert any(s.startswith('A') and ':A' in s for s in merged_strs)
+            has_spacer = any(
+                all(ws1.cell(row=r_idx, column=c_idx).value is None for c_idx in range(1, 9))
+                for r_idx in range(4, ws1.max_row)
+            )
+            assert has_spacer, "Must include a blank spacer row between two weeks"
+
+            r_pr = c79.get(
+                f'/reports/backup-hardcopy/print/?start_date={base_mon79.isoformat()}&end_date={(base_mon79 + timedelta(days=10)).isoformat()}'
+                f'&machines={m1_79.id}&machines={m2_79.id}'
+            )
+            assert r_pr.status_code == 200
+            pr_html = r_pr.content.decode('utf-8')
+            assert f"Pages to Print for {m1_79.name}:" in pr_html
+            assert "1 page (Default)" in pr_html
+            assert "print-excluded" in pr_html  # Page 2 of m1_79 excluded by default
+            assert "week-spacer-row" in pr_html
+
+        # Verify modal & hub expose button to Admin/SubAdmin
+        c_sub79 = Client()
+        c_sub79.force_login(sub79 or admin79)
+        assert "Print backup hard copy" in c_sub79.get('/reports/manual-grid/').content.decode('utf-8')
+        assert "Print backup hard copy" in c_sub79.get('/reports/printouts/').content.decode('utf-8')
+    finally:
+        Patient.objects.filter(mr_no__gte=9979000, mr_no__lt=9979100).delete()
+    print("✓ Test 79 Passed: Backup Excel Export (#C0C0C0, DD-MMM-YY, machine header, weekly spacer) & Backup Hard Copy Print Preview (default 1 page/machine).")
+
     print("\n==================================================")
     print("ALL RADIOTHERAPY SCHEDULER TESTS PASSED (100% GREEN)!")
     print("==================================================")

@@ -1,5 +1,6 @@
 from django.urls import path, re_path
 from . import views
+from . import backup_hardcopy
 
 urlpatterns = [
     path('machines/', views.machine_daily_list_view, name='machine_daily_list'),
@@ -17,6 +18,9 @@ urlpatterns = [
     path('manual-grid/save-row/', views.manual_schedule_save_row_api, name='manual_schedule_save_row'),
     path('print-schedule/', views.print_treatment_schedule_view, name='print_treatment_schedule'),
     path('print-schedule/pdf/', views.print_treatment_schedule_pdf_view, name='print_treatment_schedule_pdf'),
+    path('backup-hardcopy/print/', backup_hardcopy.backup_hardcopy_print_view, name='backup_hardcopy_print'),
+    path('backup-hardcopy/pdf/', backup_hardcopy.backup_hardcopy_pdf_view, name='backup_hardcopy_pdf'),
+    path('backup-hardcopy/excel/', backup_hardcopy.backup_query_excel_export_view, name='backup_query_excel_export'),
     path('print-emergency-schedule/', views.print_emergency_schedule_view, name='print_emergency_schedule'),
     path('print-emergency-schedule/pdf/', views.print_emergency_schedule_pdf_view, name='print_emergency_schedule_pdf'),
     path('print-template-settings/', views.print_template_settings_view, name='print_template_settings'),

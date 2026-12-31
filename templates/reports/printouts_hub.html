@@ -250,6 +250,16 @@
                     <a href="{% url 'print_treatment_schedule' %}?modality=Teletherapy" target="_blank" class="action-ribbon-btn" style="padding: 6px 10px; font-size: 11.5px;">
                         👁️ Quick Sheet
                     </a>
+                    {% if IS_ADMIN_OR_SUBADMIN %}
+                    <a href="{% url 'backup_query_excel_export' %}?start_date={{ start_date_str }}&end_date={{ end_date_str }}&modality=Teletherapy"
+                       class="action-ribbon-btn" style="padding: 4px 9px; font-size: 10.5px; background: #f0fdf4; color: #166534; border-color: #86efac; font-weight: 600;">
+                        📥 Backup Excel
+                    </a>
+                    <a href="{% url 'backup_hardcopy_print' %}?start_date={{ start_date_str }}&end_date={{ end_date_str }}&modality=Teletherapy" target="_blank"
+                       class="action-ribbon-btn" style="padding: 4px 9px; font-size: 10.5px; background: #f8fafc; color: #334155; border-color: #94a3b8; font-weight: 600;">
+                        🖨️ Print backup hard copy
+                    </a>
+                    {% endif %}
                 </div>
             </div>
 

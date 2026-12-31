@@ -277,6 +277,12 @@
                    class="action-ribbon-btn" style="background: #28a745; color: #fff; border-color: #1e7e34; padding: 5px 12px; font-weight: bold;" title="Download Excel .xlsx file">
                     📥 Download .xlsx
                 </a>
+                {% if IS_ADMIN_OR_SUBADMIN %}
+                <a href="{% url 'backup_query_excel_export' %}?{% if selected_machine_id %}machine_id={{ selected_machine_id }}&{% endif %}start_date={{ start_date_str }}&end_date={{ end_date_str }}"
+                   class="action-ribbon-btn" style="background: #f0fdf4; color: #166534; border-color: #86efac; padding: 4px 10px; font-size: 11px; font-weight: 700;" title="Export Backup Excel (Machine name on top, space between weeks)">
+                    📥 Backup Excel
+                </a>
+                {% endif %}
                 {% if IS_ADMIN_ONLY %}
                 <button type="button" onclick="openDataTransferModal()" class="action-ribbon-btn"
                         style="background: #ecfdf5; color: #047857; border-color: #10b981; padding: 5px 12px; font-weight: bold; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;"

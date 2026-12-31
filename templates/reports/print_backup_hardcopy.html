@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Backup Hard Copy Printout ({{ start_date_str }} to {{ end_date_str }})</title>
+    <style>
+        @page {
+            size: A4 portrait;
+            margin: 0.5cm 0.5cm 0.5cm 2.5cm;
+        }
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            font-family: Calibri, 'Segoe UI', Arial, sans-serif;
+            font-size: 11px;
+            color: #111111;
+            margin: 0;
+            background: #e5e7eb;
+        }
+        .toolbar-top {
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            background: #003366;
+            color: #ffffff;
+            padding: 10px 18px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+        }
+        .toolbar-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 6px 14px;
+            font-size: 12px;
+            font-weight: 700;
+            border-radius: 4px;
+            border: 1px solid #cbd5e1;
+            background: #ffffff;
+            color: #003366;
+            cursor: pointer;
+            text-decoration: none;
+        }
+        .toolbar-btn-primary {
+            background: #16a34a;
+            color: #ffffff;
+            border-color: #15803d;
+        }
+        .toolbar-btn-excel {
+            background: #0284c7;
+            color: #ffffff;
+            border-color: #0369a1;
+        }
+        .preview-wrapper {
+            max-width: 860px;
+            margin: 16px auto;
+            padding: 0 12px 30px 12px;
+        }
+        .machine-control-bar {
+            background: #f8fafc;
+            border: 1px solid #94a3b8;
+            border-radius: 6px 6px 0 0;
+            padding: 8px 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 16px;
+        }
+        .backup-print-page {
+            background: #ffffff;
+            border: 1px solid #cbd5e1;
+            width: 21cm;
+            margin: 0 auto 12px auto;
+            padding: 0.5cm 0.5cm 0.5cm 2.5cm;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+        }
+        .backup-print-page.print-excluded {
+            display: none !important;
+        }
+        .machine-page-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            border-bottom: 2px solid #000000;
+            padding-bottom: 4px;
+            margin-bottom: 6px;
+        }
+        .machine-page-title {
+            font-size: 14px;
+            font-weight: 800;
+            color: #000000;
+        }
+        .machine-page-meta {
+            font-size: 10.5px;
+            color: #334155;
+            font-weight: 600;
+        }
+        .backup-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-family: Calibri, 'Segoe UI', Arial, sans-serif;
+            font-size: 8pt;
+            line-height: 1.15;
+            table-layout: fixed;
+        }
+        .backup-table th {
+            background: #C0C0C0 !important;
+            color: #000000;
+            font-weight: 700;
+            text-align: left;
+            padding: 2px 3px;
+            border: 1px solid #808080;
+            font-size: 8pt;
+            white-space: normal;
+            line-height: 1.1;
+            overflow: hidden;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .backup-table th.machine-banner-th {
+            background: #ffffff !important;
+            font-family: Calibri, 'Segoe UI', Arial, sans-serif;
+            font-size: 14pt;
+            font-weight: 700;
+            text-align: center;
+            padding: 3px 4px;
+            border: 1px solid #808080;
+        }
+        .backup-table td {
+            padding: 2px 3px;
+            border: 1px solid #bfbfbf;
+            vertical-align: middle;
+            word-wrap: break-word;
+            overflow-wrap: anywhere;
+        }
+        .backup-table tr.week-spacer-row td {
+            height: 7px;
+            padding: 0;
+            border-left: 1px solid #bfbfbf;
+            border-right: 1px solid #bfbfbf;
+            background: #fafafa;
+        }
+
+        @media print {
+            body {
+                background: #ffffff;
+            }
+            .no-print {
+                display: none !important;
+            }
+            .preview-wrapper {
+                max-width: none;
+                margin: 0;
+                padding: 0;
+            }
+            .backup-print-page {
+                width: 100%;
+                border: none;
+                box-shadow: none;
+                margin: 0;
+                padding: 0;
+            }
+            .backup-print-page.print-excluded {
+                display: none !important;
+            }
+            .backup-print-page.has-page-break {
+                page-break-after: always;
+                break-after: page;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Sticky Top Control Bar -->
+    <div class="toolbar-top no-print">
+        <div>
+            <div style="font-size: 14px; font-weight: 800;">
+                🖨️ Backup Hard Copy — Print Preview
+            </div>
+            <div style="font-size: 11px; color: #cbd5e1;">
+                Range: <strong>{{ start_date|date:"d-M-Y" }}</strong> to <strong>{{ end_date|date:"d-M-Y" }}</strong>
+                &nbsp;|&nbsp; Total Patients: <strong>{{ total_patients }}</strong>
+                &nbsp;|&nbsp; Total Pages Selected for Print: <strong id="totalSelectedPagesBadge">{{ machine_groups|length }}</strong>
+            </div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <button type="button" onclick="setAllMachinesPageLimit(1)" class="toolbar-btn" style="font-size: 11px; padding: 5px 10px;">
+                1 Page Each (Default)
+            </button>
+            <button type="button" onclick="setAllMachinesPageLimit('all')" class="toolbar-btn" style="font-size: 11px; padding: 5px 10px;">
+                All Pages Each
+            </button>
+            <a href="{% url 'backup_query_excel_export' %}?start_date={{ start_date_str }}&end_date={{ end_date_str }}&modality={{ modality }}{% for mid in selected_machine_ids %}&machines={{ mid }}{% endfor %}"
+               class="toolbar-btn toolbar-btn-excel">
+                📥 Export Excel (Backup Format)
+            </a>
+            <button type="button" onclick="downloadBackupPdfWithLimits()" class="toolbar-btn" style="background: #b91c1c; color: #ffffff; border-color: #991b1b;">
+                📄 Download PDF
+            </button>
+            <button type="button" onclick="window.print()" class="toolbar-btn toolbar-btn-primary">
+                🖨️ Print Now
+            </button>
+            <button type="button" onclick="window.close()" class="toolbar-btn">
+                Close
+            </button>
+        </div>
+    </div>
+
+    <div class="preview-wrapper">
+        {% for grp in machine_groups %}
+        <div class="machine-section" data-machine-id="{{ grp.machine.id }}">
+            <!-- Per-Machine Print Page Count Selector -->
+            <div class="machine-control-bar no-print">
+                <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                    <strong style="font-size: 13.5px; color: #003366;">{{ grp.machine.name }}</strong>
+                    <span style="font-size: 11px; background: #e2e8f0; color: #1e293b; padding: 2px 8px; border-radius: 10px; font-weight: 700;">
+                        {{ grp.patient_count }} patient{{ grp.patient_count|pluralize }} ({{ grp.total_pages }} page{{ grp.total_pages|pluralize }})
+                    </span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <label for="pageLimit_{{ grp.machine.id }}" style="font-size: 11.5px; font-weight: 700; color: #334155;">
+                        Pages to Print for {{ grp.machine.name }}:
+                    </label>
+                    <select id="pageLimit_{{ grp.machine.id }}" class="machine-page-limit-select"
+                            data-machine-id="{{ grp.machine.id }}" data-total-pages="{{ grp.total_pages }}"
+                            onchange="applyMachinePageLimit({{ grp.machine.id }})"
+                            style="padding: 4px 8px; font-size: 12px; font-weight: 700; border: 1px solid #003366; border-radius: 4px; background: #ffffff; color: #003366; cursor: pointer;">
+                        <option value="0">0 (Skip Machine)</option>
+                        {% for page_rows in grp.pages %}
+                        <option value="{{ forloop.counter }}" {% if forloop.counter == 1 %}selected{% endif %}>
+                            {{ forloop.counter }} page{{ forloop.counter|pluralize }}{% if forloop.counter == 1 %} (Default){% endif %}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+
+            <!-- Pages for this Machine -->
+            {% for page_rows in grp.pages %}
+            <div class="backup-print-page {% if forloop.counter > 1 %}print-excluded{% endif %}"
+                 data-machine-id="{{ grp.machine.id }}" data-page-num="{{ forloop.counter }}">
+                <div class="machine-page-header no-print">
+                    <div class="machine-page-title">
+                        {{ grp.machine.name }} &nbsp;&mdash;&nbsp; Backup Treatment Schedule
+                    </div>
+                    <div class="machine-page-meta">
+                        {{ start_date|date:"d/m/y" }} to {{ end_date|date:"d/m/y" }} &nbsp;|&nbsp; Page {{ forloop.counter }} of {{ grp.total_pages }}
+                    </div>
+                </div>
+
+                <table class="backup-table">
+                    <colgroup>
+                        <col style="width: 8.67%;">
+                        <col style="width: 5.00%;">
+                        <col style="width: 12.33%;">
+                        <col style="width: 7.50%;">
+                        <col style="width: 19.61%;">
+                        <col style="width: 19.61%;">
+                        <col style="width: 13.67%;">
+                        <col style="width: 13.61%;">
+                    </colgroup>
+                    <thead>
+                        <tr>
+                            <th colspan="8" class="machine-banner-th">{{ grp.machine.name }}</th>
+                        </tr>
+                        <tr>
+                            <th style="text-align: center;">Date_of_<br>start</th>
+                            <th style="text-align: center;">Shift</th>
+                            <th style="text-align: center;">MR_No</th>
+                            <th style="text-align: center;">RT_No</th>
+                            <th>Pt_name</th>
+                            <th>Diagnosis</th>
+                            <th>Primary Consultant</th>
+                            <th>Jr_Resident</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in page_rows %}
+                            {% if item.is_spacer %}
+                            <tr class="week-spacer-row">
+                                <td colspan="8"></td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                {% if item.show_date_cell %}
+                                <td {% if item.date_rowspan > 1 %}rowspan="{{ item.date_rowspan }}" style="text-align: center; vertical-align: middle; white-space: nowrap;"{% else %}style="text-align: center; white-space: nowrap;"{% endif %}>
+                                    {{ item.date_str }}
+                                </td>
+                                {% endif %}
+                                <td style="text-align: center;">{{ item.shift }}</td>
+                                <td style="text-align: center; white-space: nowrap;">{{ item.mr_no }}</td>
+                                <td style="text-align: center; white-space: nowrap;">{{ item.rt_no }}</td>
+                                <td style="font-weight: 600;">{{ item.pt_name }}</td>
+                                <td>{{ item.diagnosis }}</td>
+                                <td>{{ item.consultant }}</td>
+                                <td>{{ item.jr_resident }}</td>
+                            </tr>
+                            {% endif %}
+                        {% empty %}
+                            <tr>
+                                <td colspan="8" style="text-align: center; padding: 18px; color: #64748b;">
+                                    No scheduled patient starts for {{ grp.machine.name }} in this date range.
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endfor %}
+        </div>
+        {% endfor %}
+    </div>
+
+    <script>
+        function refreshPrintPageBreaks() {
+            const allPages = Array.from(document.querySelectorAll('.backup-print-page'));
+            let includedCount = 0;
+            const includedPages = [];
+            allPages.forEach(p => {
+                p.classList.remove('has-page-break');
+                if (!p.classList.contains('print-excluded')) {
+                    includedCount++;
+                    includedPages.push(p);
+                }
+            });
+            for (let i = 0; i < includedPages.length - 1; i++) {
+                includedPages[i].classList.add('has-page-break');
+            }
+            const badge = document.getElementById('totalSelectedPagesBadge');
+            if (badge) badge.innerText = includedCount;
+        }
+
+        function applyMachinePageLimit(machineId) {
+            const select = document.getElementById('pageLimit_' + machineId);
+            const limit = parseInt(select.value, 10);
+            const pages = document.querySelectorAll(`.backup-print-page[data-machine-id="${machineId}"]`);
+            pages.forEach(pageEl => {
+                const pNum = parseInt(pageEl.getAttribute('data-page-num'), 10);
+                const lbl = pageEl.querySelector('.limit-num-label');
+                if (lbl) lbl.innerText = limit;
+                if (pNum <= limit) {
+                    pageEl.classList.remove('print-excluded');
+                } else {
+                    pageEl.classList.add('print-excluded');
+                }
+            });
+            refreshPrintPageBreaks();
+        }
+
+        function setAllMachinesPageLimit(mode) {
+            document.querySelectorAll('.machine-page-limit-select').forEach(sel => {
+                if (mode === 'all') {
+                    sel.value = sel.getAttribute('data-total-pages') || '1';
+                } else {
+                    sel.value = '1';
+                }
+                applyMachinePageLimit(sel.getAttribute('data-machine-id'));
+            });
+        }
+
+        function downloadBackupPdfWithLimits() {
+            const parts = [];
+            document.querySelectorAll('.machine-page-limit-select').forEach(sel => {
+                const mid = sel.getAttribute('data-machine-id');
+                parts.push(`${mid}:${sel.value}`);
+            });
+            const baseUrl = "{% url 'backup_hardcopy_pdf' %}?start_date={{ start_date_str }}&end_date={{ end_date_str }}&modality={{ modality }}{% for mid in selected_machine_ids %}&machines={{ mid }}{% endfor %}";
+            window.open(baseUrl + '&limits=' + encodeURIComponent(parts.join(',')), '_blank');
+        }
+
+        document.addEventListener('DOMContentLoaded', refreshPrintPageBreaks);
+    </script>
+</body>
+</html>
