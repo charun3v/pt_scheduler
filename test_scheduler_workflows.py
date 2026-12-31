@@ -8231,9 +8231,28 @@ def run_tests():
         # Verify updated headings, compact widths, locked inputs removed, and Undo button shown within 24h
         em_html81 = c_sub81.get('/reports/emergency-slots/?preset=all').content.decode('utf-8')
         assert 'Present start date' in em_html81
+        assert 'Actual<br>start date' in em_html81
         assert 'Updated<br>date of start' in em_html81
+        assert "sortEmergencyTable('actual', 'asc')" in em_html81
+        assert "sortEmergencyTable('updated', 'desc')" in em_html81
+        assert 'data-actual-date=' in em_html81
+        assert 'const LAST_LIMIT = 25;' in em_html81
+        assert 'col-name' in em_html81
+        assert orig81.strftime('%d/%m/%Y') in em_html81
         assert f'id="em_date_{sc81.id}"' not in em_html81
         assert f"submitUndoRow('{sc81.id}')" in em_html81
+
+        # Verify Excel and CSV exports include Actual start date before Updated date of start
+        r_xl81 = c_sub81.get('/reports/emergency-slots/?preset=all&export=excel')
+        assert r_xl81.status_code == 200
+        wb81 = openpyxl.load_workbook(io.BytesIO(r_xl81.content))
+        ws81 = wb81.active
+        hdrs81 = [ws81.cell(row=3, column=c_i).value for c_i in range(1, 16)]
+        assert hdrs81[5] == 'Actual start date' and hdrs81[6] == 'Updated date of start'
+        r_csv81 = c_sub81.get('/reports/emergency-slots/?preset=all&export=csv')
+        assert r_csv81.status_code == 200
+        assert 'Actual start date,Updated date of start' in r_csv81.content.decode('utf-8')
+        assert orig81.strftime('%d-%m-%Y') in r_csv81.content.decode('utf-8')
 
         # Approved slot cannot be edited via AJAX save-row or emergency_slot_view
         r_lock_api = c_sub81.post('/reports/emergency-slots/save-row/', {'schedule_id': sc81.id, 'intended_start_date': req_d81.isoformat()})
@@ -8264,6 +8283,89 @@ def run_tests():
         Patient.objects.filter(mr_no=9981005).delete()
         AuditLog.objects.filter(mr_no='9981005').delete()
     print("✓ Test 81 Passed: Emergency queue headings, compact widths, approved lock & 24h Undo workflow verified.")
+
+    # =========================================================================
+    # TEST 82: COMPACT PEAD-MDT STYLE FIELD VALIDATION PAGE + CUSTOM REGEX OPTION
+    # =========================================================================
+    print("\nRunning Test 82: Compact Field Validation Page & Custom Regex Option...")
+    adm82 = User.objects.filter(is_active=True, profile__role__role_id=1).first() or User.objects.filter(is_superuser=True, is_active=True).first()
+    sub82 = User.objects.filter(is_active=True, profile__role__role_id=2).first()
+    c_adm82 = Client(); c_adm82.force_login(adm82)
+    orig_mr82 = FieldValidationConfig.objects.get(field_name='mr_no')
+    orig_rt82 = FieldValidationConfig.objects.get(field_name='rt_no')
+    orig_ph82 = FieldValidationConfig.objects.get(field_name='phone_no')
+    snap82 = [
+        (orig_mr82.validation_mode, orig_mr82.exact_length, orig_mr82.min_length, orig_mr82.max_length, orig_mr82.numeric_only, orig_mr82.allow_blank, orig_mr82.is_active, orig_mr82.custom_regex, orig_mr82.custom_error_message),
+        (orig_rt82.validation_mode, orig_rt82.exact_length, orig_rt82.min_length, orig_rt82.max_length, orig_rt82.numeric_only, orig_rt82.allow_blank, orig_rt82.is_active, orig_rt82.custom_regex, orig_rt82.custom_error_message),
+        (orig_ph82.validation_mode, orig_ph82.exact_length, orig_ph82.min_length, orig_ph82.max_length, orig_ph82.numeric_only, orig_ph82.allow_blank, orig_ph82.is_active, orig_ph82.custom_regex, orig_ph82.custom_error_message),
+    ]
+    try:
+        if sub82:
+            c_sub82 = Client(); c_sub82.force_login(sub82)
+            assert c_sub82.get('/validations/').status_code == 302
+
+        v_html82 = c_adm82.get('/validations/').content.decode('utf-8')
+        assert 'name="mr_custom_regex"' in v_html82
+        assert 'name="rt_custom_regex"' in v_html82
+        assert 'name="ph_custom_regex"' in v_html82
+        assert 'Rule Active' in v_html82
+
+        r_save82 = c_adm82.post('/validations/', {
+            'mr_validation_mode': 'exact',
+            'mr_exact_length': '11',
+            'mr_numeric_only': '1',
+            'mr_is_active': '1',
+            'mr_custom_regex': r'^20\d{9}$',
+            'rt_validation_mode': 'range',
+            'rt_min_length': '4',
+            'rt_max_length': '8',
+            'rt_is_active': '1',
+            'rt_custom_regex': r'^RT-\d{2,5}$',
+            'ph_validation_mode': 'exact',
+            'ph_exact_length': '10',
+            'ph_numeric_only': '1',
+            'ph_allow_blank': '1',
+            'ph_is_active': '1',
+            'ph_custom_regex': r'^[6-9]\d{9}$',
+        }, follow=True)
+        assert r_save82.status_code == 200
+
+        mr_c82 = FieldValidationConfig.objects.get(field_name='mr_no')
+        rt_c82 = FieldValidationConfig.objects.get(field_name='rt_no')
+        ph_c82 = FieldValidationConfig.objects.get(field_name='phone_no')
+        assert mr_c82.custom_regex == r'^20\d{9}$'
+        assert rt_c82.custom_regex == r'^RT-\d{2,5}$'
+        assert ph_c82.custom_regex == r'^[6-9]\d{9}$'
+
+        assert validate_field_value('mr_no', '19260012345')[0] is False
+        assert validate_field_value('mr_no', '20260012345')[0] is True
+        assert validate_field_value('rt_no', 'AB-123')[0] is False
+        assert validate_field_value('rt_no', 'RT-123')[0] is True
+        assert validate_field_value('phone_no', '1234567890')[0] is False
+        assert validate_field_value('phone_no', '9876543210')[0] is True
+
+        # Invalid regex must flash error without overwriting existing valid regex
+        r_bad82 = c_adm82.post('/validations/', {
+            'mr_validation_mode': 'exact',
+            'mr_exact_length': '11',
+            'mr_numeric_only': '1',
+            'mr_is_active': '1',
+            'mr_custom_regex': '[unclosed',
+            'ph_validation_mode': 'exact',
+            'ph_exact_length': '10',
+            'ph_numeric_only': '1',
+            'ph_allow_blank': '1',
+            'ph_is_active': '1',
+            'ph_custom_regex': '',
+        }, follow=True)
+        assert 'Invalid regular expression' in r_bad82.content.decode('utf-8')
+        mr_c82.refresh_from_db()
+        assert mr_c82.custom_regex == r'^20\d{9}$'
+    finally:
+        for obj82, vals82 in zip([orig_mr82, orig_rt82, orig_ph82], snap82):
+            obj82.validation_mode, obj82.exact_length, obj82.min_length, obj82.max_length, obj82.numeric_only, obj82.allow_blank, obj82.is_active, obj82.custom_regex, obj82.custom_error_message = vals82
+            obj82.save()
+    print("✓ Test 82 Passed: Compact Pead-MDT style validation page and custom regex option verified.")
 
     print("\n==================================================")
     print("ALL RADIOTHERAPY SCHEDULER TESTS PASSED (100% GREEN)!")

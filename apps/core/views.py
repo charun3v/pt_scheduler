@@ -2,6 +2,7 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.urls import reverse
 from django.http import JsonResponse
 import json
+import re
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.models import User
 from django.contrib.auth.decorators import login_required
@@ -1455,12 +1456,72 @@ def lookup_sort_alphabetical_view(request, category):
 
 # --- Configurable Field Validation Management (Admin Only) ---
 
+def _parse_optional_pos_int(raw_val):
+    if raw_val is None:
+        return None
+    s = str(raw_val).strip()
+    if s.isdigit():
+        val = int(s)
+        return val if val >= 1 else None
+    return None
+
+
+def _update_field_validation_from_post(cfg, prefix, post_data):
+    """Parses validation inputs for one field prefix and persists changes cleanly."""
+    mode = post_data.get(f'{prefix}_validation_mode', 'range')
+    if mode not in ('exact', 'range', 'any'):
+        mode = 'range'
+    cfg.validation_mode = mode
+
+    exact_raw = post_data.get(f'{prefix}_exact_length')
+    min_raw = post_data.get(f'{prefix}_min_length')
+    max_raw = post_data.get(f'{prefix}_max_length')
+
+    if exact_raw is not None:
+        parsed = _parse_optional_pos_int(exact_raw)
+        if parsed is not None or mode == 'exact' or not exact_raw.strip():
+            cfg.exact_length = parsed
+
+    if min_raw is not None:
+        parsed = _parse_optional_pos_int(min_raw)
+        if parsed is not None or mode == 'range' or not min_raw.strip():
+            cfg.min_length = parsed
+
+    if max_raw is not None:
+        parsed = _parse_optional_pos_int(max_raw)
+        if parsed is not None or mode == 'range' or not max_raw.strip():
+            cfg.max_length = parsed
+
+    if cfg.min_length and cfg.max_length and cfg.min_length > cfg.max_length:
+        cfg.min_length, cfg.max_length = cfg.max_length, cfg.min_length
+
+    cfg.numeric_only = post_data.get(f'{prefix}_numeric_only') == '1'
+    cfg.allow_blank = post_data.get(f'{prefix}_allow_blank') == '1'
+    cfg.is_active = post_data.get(f'{prefix}_is_active', '1') == '1'
+
+    regex_err = None
+    if f'{prefix}_custom_regex' in post_data:
+        raw_regex = (post_data.get(f'{prefix}_custom_regex') or '').strip()
+        if raw_regex:
+            try:
+                re.compile(raw_regex)
+                cfg.custom_regex = raw_regex
+            except re.error as exc:
+                regex_err = f"Invalid regular expression for {cfg.field_label}: {exc}"
+        else:
+            cfg.custom_regex = None
+
+    cfg.custom_error_message = (post_data.get(f'{prefix}_custom_error_message') or '').strip() or None
+    cfg.save()
+    return regex_err
+
+
 @login_required
 def validation_config_view(request):
     """
     Field Validation Configuration Page.
-    Only Administrator (not SubAdmin) can configure character length and format validation
-    for MR Number, Phone Number, etc.
+    Only Administrator (not SubAdmin) can configure character length, numeric/blank flags,
+    and custom regular expressions for MR Number, RT Number, and Phone Number.
     """
     if not can_manage_validation_rules(request.user):
         messages.error(request, "Access denied. Only Administrators can configure field validations (SubAdmin restricted).")
@@ -1471,105 +1532,34 @@ def validation_config_view(request):
     phone_config = get_or_create_field_config('phone_no')
 
     if request.method == 'POST':
-        # Update MR No configuration
-        mr_mode = request.POST.get('mr_validation_mode', 'range')
-        mr_exact = request.POST.get('mr_exact_length')
-        mr_min = request.POST.get('mr_min_length')
-        mr_max = request.POST.get('mr_max_length')
-        mr_numeric = request.POST.get('mr_numeric_only') == '1'
-        mr_allow_blank = request.POST.get('mr_allow_blank') == '1'
-        mr_custom_err = request.POST.get('mr_custom_error_message', '').strip()
-
-        mr_config.validation_mode = mr_mode
-        if mr_exact is not None and mr_exact.strip().isdigit():
-            mr_config.exact_length = int(mr_exact.strip())
-        elif mr_mode == 'exact' and mr_exact == '':
-            mr_config.exact_length = None
-
-        if mr_min is not None and mr_min.strip().isdigit():
-            mr_config.min_length = int(mr_min.strip())
-        elif mr_mode == 'range' and mr_min == '':
-            mr_config.min_length = None
-
-        if mr_max is not None and mr_max.strip().isdigit():
-            mr_config.max_length = int(mr_max.strip())
-        elif mr_mode == 'range' and mr_max == '':
-            mr_config.max_length = None
-
-        mr_config.numeric_only = mr_numeric
-        mr_config.allow_blank = mr_allow_blank
-        mr_config.custom_error_message = mr_custom_err or None
-        mr_config.save()
-
-        # Update RT No configuration
-        if 'rt_validation_mode' in request.POST:
-            rt_mode = request.POST.get('rt_validation_mode', 'range')
-            rt_exact = request.POST.get('rt_exact_length')
-            rt_min = request.POST.get('rt_min_length')
-            rt_max = request.POST.get('rt_max_length')
-            rt_numeric = request.POST.get('rt_numeric_only') == '1'
-            rt_allow_blank = request.POST.get('rt_allow_blank') == '1'
-            rt_custom_err = request.POST.get('rt_custom_error_message', '').strip()
-
-            rt_config.validation_mode = rt_mode
-            if rt_exact is not None and rt_exact.strip().isdigit():
-                rt_config.exact_length = int(rt_exact.strip())
-            elif rt_mode == 'exact' and rt_exact == '':
-                rt_config.exact_length = None
-
-            if rt_min is not None and rt_min.strip().isdigit():
-                rt_config.min_length = int(rt_min.strip())
-            elif rt_mode == 'range' and rt_min == '':
-                rt_config.min_length = None
-
-            if rt_max is not None and rt_max.strip().isdigit():
-                rt_config.max_length = int(rt_max.strip())
-            elif rt_mode == 'range' and rt_max == '':
-                rt_config.max_length = None
-
-            rt_config.numeric_only = rt_numeric
-            rt_config.allow_blank = rt_allow_blank
-            rt_config.custom_error_message = rt_custom_err or None
-            rt_config.save()
-
-        # Update Phone No configuration
-        ph_mode = request.POST.get('ph_validation_mode', 'range')
-        ph_exact = request.POST.get('ph_exact_length')
-        ph_min = request.POST.get('ph_min_length')
-        ph_max = request.POST.get('ph_max_length')
-        ph_numeric = request.POST.get('ph_numeric_only') == '1'
-        ph_allow_blank = request.POST.get('ph_allow_blank') == '1'
-        ph_custom_err = request.POST.get('ph_custom_error_message', '').strip()
-
-        phone_config.validation_mode = ph_mode
-        if ph_exact is not None and ph_exact.strip().isdigit():
-            phone_config.exact_length = int(ph_exact.strip())
-        elif ph_mode == 'exact' and ph_exact == '':
-            phone_config.exact_length = None
-
-        if ph_min is not None and ph_min.strip().isdigit():
-            phone_config.min_length = int(ph_min.strip())
-        elif ph_mode == 'range' and ph_min == '':
-            phone_config.min_length = None
-
-        if ph_max is not None and ph_max.strip().isdigit():
-            phone_config.max_length = int(ph_max.strip())
-        elif ph_mode == 'range' and ph_max == '':
-            phone_config.max_length = None
-
-        phone_config.numeric_only = ph_numeric
-        phone_config.allow_blank = ph_allow_blank
-        phone_config.custom_error_message = ph_custom_err or None
-        phone_config.save()
+        errs = []
+        e_mr = _update_field_validation_from_post(mr_config, 'mr', request.POST)
+        if e_mr:
+            errs.append(e_mr)
+        if 'rt_validation_mode' in request.POST or 'rt_custom_regex' in request.POST:
+            e_rt = _update_field_validation_from_post(rt_config, 'rt', request.POST)
+            if e_rt:
+                errs.append(e_rt)
+        e_ph = _update_field_validation_from_post(phone_config, 'ph', request.POST)
+        if e_ph:
+            errs.append(e_ph)
 
         AuditLog.objects.create(
             user=request.user,
             action="FIELD_VALIDATION_CONFIG_UPDATE",
-            details="Updated validation rules for MR Number, RT Number, and Phone Number.",
+            details=(
+                f"MR({mr_config.validation_mode}, exact={mr_config.exact_length}, range={mr_config.min_length}-{mr_config.max_length}, regex={mr_config.custom_regex or '-'}); "
+                f"RT({rt_config.validation_mode}, exact={rt_config.exact_length}, range={rt_config.min_length}-{rt_config.max_length}, regex={rt_config.custom_regex or '-'}); "
+                f"Phone({phone_config.validation_mode}, exact={phone_config.exact_length}, range={phone_config.min_length}-{phone_config.max_length}, regex={phone_config.custom_regex or '-'})"
+            ),
             ip_address=request.META.get('REMOTE_ADDR')
         )
 
-        messages.success(request, "Field validation configurations updated successfully!")
+        if errs:
+            for e in errs:
+                messages.error(request, e)
+        else:
+            messages.success(request, "Field validation configurations updated successfully!")
         return redirect('validation_config')
 
     context = {

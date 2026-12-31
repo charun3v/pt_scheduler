@@ -122,6 +122,31 @@
         background: #fee2e2;
         color: #991b1b;
     }
+    #emergencyTableBody td:not(.col-name),
+    #emergencyTableBody td:not(.col-name) .badge-status,
+    #emergencyTableBody td:not(.col-name) span,
+    #emergencyTableBody td:not(.col-name) a {
+        font-weight: normal;
+    }
+    .em-sort-btn {
+        font-size: 8px;
+        line-height: 1;
+        padding: 1px 3px;
+        background: rgba(255, 255, 255, 0.18);
+        border: 1px solid rgba(255, 255, 255, 0.45);
+        color: #ffffff;
+        border-radius: 2px;
+        cursor: pointer;
+    }
+    .em-sort-btn:hover {
+        background: rgba(255, 255, 255, 0.35);
+    }
+    .em-sort-btn.active {
+        background: #ffffff;
+        color: #b91c1c;
+        border-color: #ffffff;
+        font-weight: bold;
+    }
 </style>
 {% endblock %}
 
@@ -475,7 +500,7 @@
             <div style="display: flex; align-items: center; gap: 8px; flex: 1; min-width: 300px;">
                 <span style="font-weight: bold; font-family: Consolas, monospace; color: #991b1b; font-size: 13px;">fx</span>
                 <span style="font-size: 11px; color: #666;">
-                    Showing <strong id="visibleCount" style="color: #991b1b;">{{ total_count }}</strong> of {{ total_count }} patients
+                    Showing <strong id="visibleCount" style="color: #991b1b;">{{ total_count }}</strong> of {{ total_count }} patients <span id="last25Hint" style="color: #64748b;"></span>
                 </span>
                 <input type="text" id="liveSearchInput" onkeyup="filterEmergencyTable()"
                        placeholder="Filter sheet by MR No, Patient Name, Diagnosis, Reason, Consultant..."
@@ -518,6 +543,7 @@
                         <th class="col-letter">K</th>
                         <th class="col-letter">L</th>
                         <th class="col-letter">M</th>
+                        <th class="col-letter">N</th>
                     </tr>
                     <tr style="background: #b91c1c; color: #ffffff; text-align: left; height: 28px; white-space: nowrap;">
                         <th style="padding: 4px 6px; text-align: center; width: 30px; background: #b91c1c; color: #fff;">#</th>
@@ -526,7 +552,24 @@
                         <th style="padding: 4px 6px; width: 120px; max-width: 120px; background: #b91c1c; color: #fff;">Diagnosis</th>
                         <th style="padding: 4px 6px; width: 102px; max-width: 102px; background: #b91c1c; color: #fff;">Special Technique</th>
                         <th style="padding: 4px 6px; text-align: center; background: #b91c1c; color: #fff;">Classification</th>
-                        <th style="padding: 4px 6px; text-align: center; line-height: 1.1; background: #b91c1c; color: #fff;">Updated<br>date of start</th>
+                        <th style="padding: 4px 6px; text-align: center; line-height: 1.1; background: #b91c1c; color: #fff;">
+                            <div style="display: inline-flex; align-items: center; gap: 4px; justify-content: center;">
+                                <span>Actual<br>start date</span>
+                                <span style="display: inline-flex; flex-direction: column; gap: 1px;">
+                                    <button type="button" class="em-sort-btn" id="sort_actual_asc" onclick="sortEmergencyTable('actual', 'asc')" title="Sort by Actual start date (Oldest first)">▲</button>
+                                    <button type="button" class="em-sort-btn" id="sort_actual_desc" onclick="sortEmergencyTable('actual', 'desc')" title="Sort by Actual start date (Newest first)">▼</button>
+                                </span>
+                            </div>
+                        </th>
+                        <th style="padding: 4px 6px; text-align: center; line-height: 1.1; background: #b91c1c; color: #fff;">
+                            <div style="display: inline-flex; align-items: center; gap: 4px; justify-content: center;">
+                                <span>Updated<br>date of start</span>
+                                <span style="display: inline-flex; flex-direction: column; gap: 1px;">
+                                    <button type="button" class="em-sort-btn" id="sort_updated_asc" onclick="sortEmergencyTable('updated', 'asc')" title="Sort by Updated date of start (Oldest first)">▲</button>
+                                    <button type="button" class="em-sort-btn" id="sort_updated_desc" onclick="sortEmergencyTable('updated', 'desc')" title="Sort by Updated date of start (Newest first)">▼</button>
+                                </span>
+                            </div>
+                        </th>
                         <th style="padding: 4px 6px; background: #b91c1c; color: #fff;" title="Emergency Indication">Emergency Indication</th>
                         <th style="padding: 4px 6px; width: 112px; max-width: 112px; background: #b91c1c; color: #fff;">Machine</th>
                         <th style="padding: 4px 6px; width: 48px; max-width: 48px; text-align: center; background: #b91c1c; color: #fff;">Shift</th>
@@ -536,50 +579,56 @@
                         <th style="padding: 4px 6px; text-align: center; background: #b91c1c; color: #fff;">Actions</th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody id="emergencyTableBody">
                     {% for s in schedules %}
-                    <tr id="em-row-{{ s.id }}" class="emergency-row" style="height: 28px; background: #fffdfd; white-space: nowrap;">
-                        <td class="row-num row-index">{{ forloop.counter }}</td>
-                        <td style="font-weight: bold; font-family: Consolas, monospace; width: 14ch; max-width: 14ch; overflow: hidden; text-overflow: ellipsis;" class="col-mr">
+                    <tr id="em-row-{{ s.id }}" class="emergency-row"
+                        data-actual-date="{{ s.original_scheduled_date|date:'Y-m-d'|default:'' }}"
+                        data-updated-date="{{ s.intended_start_date|date:'Y-m-d'|default:'' }}"
+                        style="height: 28px; background: #fffdfd; white-space: nowrap;">
+                        <td class="row-num row-index" style="font-weight: normal;">{{ forloop.counter }}</td>
+                        <td style="font-weight: normal; font-family: Consolas, monospace; width: 14ch; max-width: 14ch; overflow: hidden; text-overflow: ellipsis;" class="col-mr">
                             <a href="{% url 'patient_detail' s.patient.id %}" target="_blank" style="color: #991b1b; text-decoration: underline;" title="{{ s.patient.mr_no }}">
                                 {{ s.patient.mr_no }}
                             </a>
                         </td>
                         <td style="font-weight: 700; color: #111; max-width: 170px; overflow: hidden; text-overflow: ellipsis;" class="col-name" title="{{ s.patient.pt_name }}">{{ s.patient.pt_name }}</td>
-                        <td style="color: #334155; width: 120px; max-width: 120px; overflow: hidden; text-overflow: ellipsis;" class="col-diagnosis" title="{{ s.patient.diagnosis|default:'-' }}">{{ s.patient.diagnosis|default:"-" }}</td>
-                        <td style="color: #0369a1; font-weight: 600; width: 102px; max-width: 102px; overflow: hidden; text-overflow: ellipsis;" class="col-spec-tech" title="{{ s.special_technique_sheet_display }}">{{ s.special_technique_sheet_display }}</td>
-                        <td style="text-align: center;">
+                        <td style="font-weight: normal; color: #334155; width: 120px; max-width: 120px; overflow: hidden; text-overflow: ellipsis;" class="col-diagnosis" title="{{ s.patient.diagnosis|default:'-' }}">{{ s.patient.diagnosis|default:"-" }}</td>
+                        <td style="font-weight: normal; color: #0369a1; width: 102px; max-width: 102px; overflow: hidden; text-overflow: ellipsis;" class="col-spec-tech" title="{{ s.special_technique_sheet_display }}">{{ s.special_technique_sheet_display }}</td>
+                        <td style="text-align: center; font-weight: normal;">
                             {% if s.slot_category == 'Emergency' or s.status == 'Emergency' %}
-                                <span class="badge-status" style="background: #fee2e2; color: #991b1b; border: 1px solid #f87171; font-weight: bold; font-size: 10px; padding: 1px 5px; white-space: nowrap;">
+                                <span class="badge-status" style="background: #fee2e2; color: #991b1b; border: 1px solid #f87171; font-weight: normal; font-size: 10px; padding: 1px 5px; white-space: nowrap;">
                                     🚨 Emergency
                                 </span>
                             {% else %}
-                                <span class="badge-status" style="background: #e0f2fe; color: #0369a1; border: 1px solid #7dd3fc; font-weight: bold; font-size: 10px; padding: 1px 5px; white-space: nowrap;">
+                                <span class="badge-status" style="background: #e0f2fe; color: #0369a1; border: 1px solid #7dd3fc; font-weight: normal; font-size: 10px; padding: 1px 5px; white-space: nowrap;">
                                     ⚡ Vacant Slot
                                 </span>
                             {% endif %}
                         </td>
-                        <td style="text-align: center; font-weight: 700; color: #b91c1c;" class="col-date">
+                        <td style="text-align: center; font-weight: normal; color: #475569; white-space: nowrap;">
+                            {{ s.original_scheduled_date|date:"d/m/Y"|default:"-" }}
+                        </td>
+                        <td style="text-align: center; font-weight: normal; color: #b91c1c;" class="col-date">
                             {{ s.intended_start_date|date:"d/m/Y"|default:"TBD" }}
                         </td>
-                        <td style="font-weight: 600; color: #991b1b; width: 22ch; max-width: 22ch; overflow: hidden; text-overflow: ellipsis;" class="col-reason" title="{{ s.emergency_reason|default:'Clinical Emergency' }}">
+                        <td style="font-weight: normal; color: #991b1b; width: 22ch; max-width: 22ch; overflow: hidden; text-overflow: ellipsis;" class="col-reason" title="{{ s.emergency_reason|default:'Clinical Emergency' }}">
                             {{ s.emergency_reason|default:"Clinical Emergency" }}
                         </td>
-                        <td class="col-machine" style="width: 112px; max-width: 112px; overflow: hidden; text-overflow: ellipsis; font-weight: 600;" title="{{ s.machine.name|default:'Unassigned' }}">
+                        <td class="col-machine" style="width: 112px; max-width: 112px; overflow: hidden; text-overflow: ellipsis; font-weight: normal;" title="{{ s.machine.name|default:'Unassigned' }}">
                             {{ s.machine.name|default:'Unassigned' }}
                         </td>
-                        <td style="width: 48px; max-width: 48px; text-align: center;">
+                        <td style="width: 48px; max-width: 48px; text-align: center; font-weight: normal;">
                             {{ s.shift.name|default:"-" }}
                         </td>
-                        <td style="max-width: 135px; overflow: hidden; text-overflow: ellipsis;" class="col-consultant" title="{{ s.patient.consultant_display }}">{{ s.patient.consultant_display }}</td>
-                        <td style="font-size: 11px; color: #4b5563; max-width: 105px; overflow: hidden; text-overflow: ellipsis;" class="col-jr" title="{{ s.jr_resident|default:'-' }}">{{ s.jr_resident|default:"-" }}</td>
-                        <td style="font-size: 10px; color: #334155;">
+                        <td style="max-width: 135px; overflow: hidden; text-overflow: ellipsis; font-weight: normal;" class="col-consultant" title="{{ s.patient.consultant_display }}">{{ s.patient.consultant_display }}</td>
+                        <td style="font-size: 11px; color: #4b5563; max-width: 105px; overflow: hidden; text-overflow: ellipsis; font-weight: normal;" class="col-jr" title="{{ s.jr_resident|default:'-' }}">{{ s.jr_resident|default:"-" }}</td>
+                        <td style="font-size: 10px; color: #334155; font-weight: normal;">
                             {% if s.emergency_requested_by %}
                                 <span style="color: #92400e;">Req: {{ s.emergency_requested_by.profile.display_name|default:s.emergency_requested_by.username }}{% if s.emergency_requested_at %} • {{ s.emergency_requested_at|date:"d-M-Y H:i" }}{% endif %}</span>
                             {% endif %}
                             {% if s.emergency_approved_by %}
                                 {% if s.emergency_requested_by %} | {% endif %}
-                                <span style="color: #065f46; font-weight: 600;">App: {{ s.emergency_approved_by.profile.display_name|default:s.emergency_approved_by.username }}{% if s.emergency_approved_at %} • {{ s.emergency_approved_at|date:"d-M-Y H:i" }}{% endif %}</span>
+                                <span style="color: #065f46; font-weight: normal;">App: {{ s.emergency_approved_by.profile.display_name|default:s.emergency_approved_by.username }}{% if s.emergency_approved_at %} • {{ s.emergency_approved_at|date:"d-M-Y H:i" }}{% endif %}</span>
                             {% endif %}
                             {% if not s.emergency_requested_by and not s.emergency_approved_by %}-{% endif %}
                         </td>
@@ -612,7 +661,7 @@
                     </tr>
                     {% empty %}
                     <tr id="noRowsFound">
-                        <td colspan="14" style="text-align: center; padding: 30px; color: #666;">
+                        <td colspan="15" style="text-align: center; padding: 30px; color: #666;">
                             No patients currently assigned to Emergency or Vacant slot filling within the selected filter range.
                         </td>
                     </tr>
@@ -924,26 +973,74 @@
         });
     }
 
-    // Live Search Filter
-    function filterEmergencyTable() {
-        const query = document.getElementById('liveSearchInput').value.toLowerCase().trim();
-        const rows = document.querySelectorAll('.emergency-row');
-        let visible = 0;
+    const LAST_LIMIT = 25;
+    let initialEmergencyRows = [];
+    let activeDateSortCol = null;
+    let activeDateSortDir = 'asc';
 
-        rows.forEach(r => {
-            const text = r.innerText.toLowerCase();
-            if (!query || text.includes(query)) {
-                r.style.display = '';
-                visible++;
-            } else {
+    function renderEmergencyRows() {
+        const tbody = document.getElementById('emergencyTableBody');
+        const searchEl = document.getElementById('liveSearchInput');
+        if (!tbody || !initialEmergencyRows.length) return;
+
+        const query = searchEl ? searchEl.value.toLowerCase().trim() : '';
+        let matched = [];
+        if (query) {
+            matched = initialEmergencyRows.filter(r => r.innerText.toLowerCase().includes(query));
+        } else {
+            matched = initialEmergencyRows.slice(-LAST_LIMIT);
+        }
+
+        if (activeDateSortCol) {
+            const attrName = activeDateSortCol === 'actual' ? 'data-actual-date' : 'data-updated-date';
+            matched.sort((a, b) => {
+                const da = a.getAttribute(attrName) || '';
+                const db = b.getAttribute(attrName) || '';
+                if (!da && !db) return 0;
+                if (!da) return 1;
+                if (!db) return -1;
+                return activeDateSortDir === 'asc' ? da.localeCompare(db) : db.localeCompare(da);
+            });
+        }
+
+        const matchedSet = new Set(matched);
+        initialEmergencyRows.forEach(r => {
+            if (!matchedSet.has(r)) {
                 r.style.display = 'none';
             }
         });
+        matched.forEach((r, idx) => {
+            r.style.display = '';
+            const numCell = r.querySelector('.row-index');
+            if (numCell) numCell.innerText = idx + 1;
+            tbody.appendChild(r);
+        });
 
         const counter = document.getElementById('visibleCount');
-        if (counter) {
-            counter.innerText = visible;
+        if (counter) counter.innerText = matched.length;
+
+        const hint = document.getElementById('last25Hint');
+        if (hint) {
+            if (!query && initialEmergencyRows.length > LAST_LIMIT) {
+                hint.innerText = '(last 25 shown — use search above for others)';
+            } else {
+                hint.innerText = '';
+            }
         }
+    }
+
+    function sortEmergencyTable(colKey, dir) {
+        activeDateSortCol = colKey;
+        activeDateSortDir = dir;
+        document.querySelectorAll('.em-sort-btn').forEach(btn => btn.classList.remove('active'));
+        const activeBtn = document.getElementById('sort_' + colKey + '_' + dir);
+        if (activeBtn) activeBtn.classList.add('active');
+        renderEmergencyRows();
+    }
+
+    // Live Search Filter
+    function filterEmergencyTable() {
+        renderEmergencyRows();
     }
 
     // Modal Control
@@ -1015,13 +1112,14 @@
     }
 
     document.addEventListener('DOMContentLoaded', function() {
+        const tbody = document.getElementById('emergencyTableBody');
+        if (tbody) {
+            initialEmergencyRows = Array.from(tbody.querySelectorAll('tr.emergency-row'));
+            renderEmergencyRows();
+        }
         document.querySelectorAll('.pending-req-row input[type="date"]').forEach(el => {
             const id = el.id.replace('req_date_', '');
             checkHolidayBadge(id, 'req', el.value);
-        });
-        document.querySelectorAll('.emergency-row input[type="date"]').forEach(el => {
-            const id = el.id.replace('em_date_', '');
-            checkHolidayBadge(id, 'em', el.value);
         });
     });
 

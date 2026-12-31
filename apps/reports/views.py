@@ -1927,33 +1927,15 @@ def export_simulation_report_csv(schedules, start_sim, end_sim):
     return response
 
 
-def export_emergency_slots_excel(schedules):
-    wb = openpyxl.Workbook()
-    ws = wb.active
-    ws.title = "Emergency Slots"
-
-    ws.merge_cells('A1:N1')
-    ws['A1'] = "KIDWAI MEMORIAL INSTITUTE OF ONCOLOGY - EMERGENCY & VACANT SLOTS QUEUE"
-    ws['A1'].font = Font(name="Calibri", size=13, bold=True, color="991B1B")
-    ws['A1'].alignment = Alignment(horizontal="center")
-
+def _build_emergency_export_rows(schedules):
+    """Shared headers and row builder for Emergency & Vacant Slots Excel/CSV exports."""
     headers = [
-        "MR No.", "Patient Name", "Diagnosis", "Special Technique", "Classification", "Intended Start",
+        "MR No.", "Patient Name", "Diagnosis", "Special Technique", "Classification",
+        "Actual start date", "Updated date of start",
         "Emergency Indication / Reason", "Machine", "Shift", "Consultant",
         "Unit", "Status", "Requested By & Date/Time", "Approved By & Date/Time"
     ]
-    ws.append([])
-    ws.append(headers)
-
-    header_font = Font(name="Calibri", size=10, bold=True, color="FFFFFF")
-    header_fill = PatternFill(start_color="B91C1C", end_color="B91C1C", fill_type="solid")
-
-    for col_num in range(1, len(headers) + 1):
-        cell = ws.cell(row=3, column=col_num)
-        cell.font = header_font
-        cell.fill = header_fill
-        cell.alignment = Alignment(horizontal="center" if col_num in (1, 5, 6, 9, 11, 12) else "left")
-
+    rows = []
     for s in schedules:
         req_str = (
             f"{format_user_display_name(s.emergency_requested_by)} ({timezone.localtime(s.emergency_requested_at).strftime('%d-%b-%Y %H:%M')})"
@@ -1965,12 +1947,13 @@ def export_emergency_slots_excel(schedules):
             if s.emergency_approved_by and s.emergency_approved_at else
             (format_user_display_name(s.emergency_approved_by) if s.emergency_approved_by else "-")
         )
-        ws.append([
+        rows.append([
             s.patient.mr_no,
             s.patient.pt_name,
             s.patient.diagnosis or "-",
             s.special_technique_sheet_display,
             s.slot_category or s.status,
+            s.original_scheduled_date.strftime("%d-%m-%Y") if s.original_scheduled_date else "-",
             s.intended_start_date.strftime("%d-%m-%Y") if s.intended_start_date else "TBD",
             s.emergency_reason or "Emergency Indication",
             s.machine.name if s.machine else "Unassigned",
@@ -1981,6 +1964,34 @@ def export_emergency_slots_excel(schedules):
             req_str,
             app_str,
         ])
+    return headers, rows
+
+
+def export_emergency_slots_excel(schedules):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Emergency Slots"
+
+    ws.merge_cells('A1:O1')
+    ws['A1'] = "KIDWAI MEMORIAL INSTITUTE OF ONCOLOGY - EMERGENCY & VACANT SLOTS QUEUE"
+    ws['A1'].font = Font(name="Calibri", size=13, bold=True, color="991B1B")
+    ws['A1'].alignment = Alignment(horizontal="center")
+
+    headers, rows = _build_emergency_export_rows(schedules)
+    ws.append([])
+    ws.append(headers)
+
+    header_font = Font(name="Calibri", size=10, bold=True, color="FFFFFF")
+    header_fill = PatternFill(start_color="B91C1C", end_color="B91C1C", fill_type="solid")
+
+    for col_num in range(1, len(headers) + 1):
+        cell = ws.cell(row=3, column=col_num)
+        cell.font = header_font
+        cell.fill = header_fill
+        cell.alignment = Alignment(horizontal="center" if col_num in (1, 5, 6, 7, 10, 12, 13) else "left")
+
+    for row in rows:
+        ws.append(row)
 
     for col in ws.columns:
         max_len = max(len(str(cell.value or '')) for cell in col)
@@ -1999,38 +2010,10 @@ def export_emergency_slots_csv(schedules):
     writer = csv.writer(response)
     writer.writerow(["KIDWAI MEMORIAL INSTITUTE OF ONCOLOGY - EMERGENCY & VACANT SLOTS QUEUE"])
     writer.writerow([])
-    writer.writerow([
-        "MR No.", "Patient Name", "Diagnosis", "Special Technique", "Classification", "Intended Start",
-        "Emergency Indication / Reason", "Machine", "Shift", "Consultant",
-        "Unit", "Status", "Requested By & Date/Time", "Approved By & Date/Time"
-    ])
-    for s in schedules:
-        req_str = (
-            f"{format_user_display_name(s.emergency_requested_by)} ({timezone.localtime(s.emergency_requested_at).strftime('%d-%b-%Y %H:%M')})"
-            if s.emergency_requested_by and s.emergency_requested_at else
-            (format_user_display_name(s.emergency_requested_by) if s.emergency_requested_by else "-")
-        )
-        app_str = (
-            f"{format_user_display_name(s.emergency_approved_by)} ({timezone.localtime(s.emergency_approved_at).strftime('%d-%b-%Y %H:%M')})"
-            if s.emergency_approved_by and s.emergency_approved_at else
-            (format_user_display_name(s.emergency_approved_by) if s.emergency_approved_by else "-")
-        )
-        writer.writerow([
-            s.patient.mr_no,
-            s.patient.pt_name,
-            s.patient.diagnosis or "-",
-            s.special_technique_sheet_display,
-            s.slot_category or s.status,
-            s.intended_start_date.strftime("%d-%m-%Y") if s.intended_start_date else "TBD",
-            s.emergency_reason or "Emergency Indication",
-            s.machine.name if s.machine else "Unassigned",
-            s.shift.name if s.shift else "-",
-            s.patient.primary_consultant.name if s.patient.primary_consultant else "-",
-            s.patient.unit or "I",
-            s.status,
-            req_str,
-            app_str,
-        ])
+    headers, rows = _build_emergency_export_rows(schedules)
+    writer.writerow(headers)
+    for row in rows:
+        writer.writerow(row)
     return response
 
 
